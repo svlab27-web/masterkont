@@ -1,0 +1,249 @@
+import { Player, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js';
+
+const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
+const KEY = 'masterkont1';
+const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null };
+let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false;
+const touch = () => { result = null; save(); }; // любая правка: ролик надо собрать заново
+
+const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); };
+
+/* ---------- тексты ---------- */
+const FORMATS = {
+  steps: { n: 'Пошагово', t: 'Reels без съёмочной группы', ph: 'Каждый шаг с новой строки:\nВозьми три видео из галереи\nОдна мысль на один экран\nДобавь призыв в конце', h: (T, n) => [`${T}: *${n} ${plural(n, 'шаг', 'шага', 'шагов')}*`, `С чего начать? *${T}*`, `Сохрани себе. ${T}, *по шагам*`] },
+  errors: { n: 'Ошибки', t: 'Первый Reels', ph: 'Каждая ошибка с новой строки', h: (T, n) => [`${T}: *${n} ${plural(n, 'ошибка', 'ошибки', 'ошибок')}*`, `${T}. *Проверь,* нет ли этого у тебя`, `*Стоп.* ${T}: так делать не надо`] },
+  myth: { n: 'Миф и правда', t: 'Для Reels нужна дорогая камера', ph: 'Первая строка: миф\nВторая строка: правда', h: T => [`${T}: *миф или правда?*`, `${T}. В это *верят многие*`, `Давай проверим. *${T}*`] },
+  story: { n: 'Моя история', t: 'Мой первый Reels', ph: 'Что было, что произошло, чем закончилось', h: T => [`${T}. *Моя история*`, `${T}: *как это было у меня*`, `Об этом редко говорят вслух. *${T}*`] },
+  answer: { n: 'Ответ на вопрос', t: 'Как снять Reels без студии', ph: 'Короткий ответ, потом пояснение', h: T => [`Меня часто спрашивают. *${T}?*`, `${T}? *Отвечаю коротко*`, `Вопрос дня. *${T}?*`] },
+  before: { n: 'Было и стало', t: 'Мой блог за месяц', ph: 'Что было, что изменилось, что стало', h: T => [`${T}: *было и стало*`, `Смотри, что изменилось. *${T}*`, `${T}. *Покажу разницу*`] },
+};
+const parse = s => { // *слово* в тексте означает выделение
+  const hl = []; let on = false;
+  const list = words(s).map((w, i) => { if (w.startsWith('*')) on = true; if (on) hl.push(i); if (/\*[.,!?:;»"]*$/.test(w)) on = false; return w.replaceAll('*', ''); });
+  return { text: list.join(' '), hl };
+};
+const autoHl = t => { const l = words(t); let b = l.findIndex(w => /\d/.test(w)); if (b < 0) { let m = 4; l.forEach((w, i) => { const n = w.replace(/[^a-zа-яё]/gi, '').length; if (n >= m) { m = n; b = i; } }); } return b < 0 ? [] : [b]; };
+const bodyLines = () => {
+  let L = S.body.split('\n').map(x => x.trim()).filter(Boolean);
+  L = L.flatMap(x => words(x).length > 14 ? x.match(/[^.!?…]+[.!?…]*/g).map(y => y.trim()).filter(Boolean) : [x]);
+  return L.flatMap(x => { const w = words(x); if (w.length <= 16) return [x]; const k = Math.ceil(w.length / 12), n = Math.ceil(w.length / k); return Array.from({ length: k }, (_, i) => w.slice(i * n, (i + 1) * n).join(' ')); });
+};
+const hooks = () => { const T = S.topic.trim().replace(/[.?!]+$/, ''), n = bodyLines().length || 3; return T ? FORMATS[S.format].h(/^.[A-ZА-ЯЁ]/.test(T) ? T : T[0].toUpperCase() + T.slice(1), n) : []; };
+function makeScenes() {
+  const hk = parse(S.hook), out = [{ role: 'hook', ...hk, hl: hk.hl.length ? hk.hl : autoHl(hk.text) }];
+  bodyLines().forEach(t => { const p = parse(t); out.push({ role: 'body', ...p, hl: p.hl.length ? p.hl : autoHl(p.text) }); });
+  if (S.cta.trim()) { const p = parse(S.cta); out.push({ role: 'cta', ...p, hl: p.hl.length ? p.hl : autoHl(p.text) }); }
+  S.scenes = out; S.caps = null; touch();
+}
+function makeCaps() {
+  const t = r => S.scenes.filter(s => s.role === r && s.text.trim()).map(s => s.text.trim()), hook = t('hook')[0] || '', cta = t('cta')[0] || '', pts = t('body');
+  const tags = words(S.tags.replace(/[,;]/g, ' ')).map(w => '#' + w.replace(/^#+/, '')).filter(w => w.length > 1).slice(0, 5).join(' ');
+  const j = a => a.filter(Boolean).join('\n\n');
+  S.caps = { ig: j([hook, pts.map(x => '• ' + x).join('\n'), cta, tags]), tt: j([hook, cta, tags]), tg: j([hook, pts.map(x => '• ' + x).join('\n'), cta]) }; save();
+}
+
+/* ---------- материалы ---------- */
+let uid = 0;
+async function addFile(file) {
+  const id = 'm' + (++uid), url = URL.createObjectURL(file), isV = file.type.startsWith('video') || /\.(mov|mp4|m4v|webm)$/i.test(file.name);
+  const toCanvas = (src, w, h, max) => { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
+  try {
+    if (!isV) { const im = new Image(); im.src = url; await im.decode(); const img = toCanvas(im, im.naturalWidth, im.naturalHeight, 2400); URL.revokeObjectURL(url); return { id, type: 'photo', name: file.name, img }; }
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; setTimeout(no, 20000); });
+    if (!v.videoWidth) throw 0;
+    await new Promise(ok => { v.onseeked = ok; v.currentTime = Math.min(1, v.duration * 0.15); setTimeout(ok, 3000); });
+    const poster = toCanvas(v, v.videoWidth, v.videoHeight, 1920), duration = v.duration; v.removeAttribute('src'); v.load();
+    return { id, type: 'video', name: file.name, url, duration, poster };
+  } catch { URL.revokeObjectURL(url); return null; }
+}
+
+/* ---------- экраны ---------- */
+const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
+const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель' };
+const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
+
+const V = {
+  home() {
+    const can = S.scenes.length > 1;
+    app.innerHTML = `<h1>Я твой контент-конвейер</h1><p>От идеи до готового Reels и карусели, с подписями для публикации.</p>
+    <button class="go main" data-act="start" data-v="new"><i>▶</i><div><b>Создать Reels</b><span>30–40 секунд из твоих фото и видео</span></div></button>
+    ${can ? `<button class="go" data-act="go" data-v="text"><i>✎</i><div><b>Продолжить черновик</b><span>${esc(S.scenes[0].text)}</span></div></button>` : ''}
+    <button class="go" data-act="${can ? 'go' : 'start'}" data-v="carousel"><i>▤</i><div><b>Создать карусель</b><span>${can ? 'Слайды из текста твоего черновика' : 'Сначала соберём текст, из него сделаем слайды'}</span></div></button>
+    <h2>Как это работает</h2><ol class="way"><li>Ты пишешь тему и о чём рассказать</li><li>Я предлагаю первую фразу и делю текст на экраны</li><li>Ты загружаешь фото и видео</li><li>Я собираю ролик со звуком и текстом</li><li>Ты утверждаешь или отправляешь на доработку</li><li>Я готовлю подписи для Instagram, TikTok и Telegram</li></ol>
+    <h2>Твой стиль</h2><label class="f" for="hd">Подпись в ролике</label><input type="text" id="hd" data-in="handle" placeholder="@твой_аккаунт" value="${esc(S.handle)}" maxlength="32">
+    <label class="f" for="tgs">Твои хештеги</label><input type="text" id="tgs" data-in="tags" placeholder="До пяти, через пробел" value="${esc(S.tags)}" maxlength="120"><p class="mut" style="margin-top:6px">Добавлю их в подписи для Instagram и TikTok.</p>
+    <label class="f">Цвет бренда</label>${colors()}`;
+  },
+  idea() {
+    const h = hooks();
+    if (h.length && !h.includes(S.hook) && !S.ownHook) S.hook = h[0];
+    app.innerHTML = `<h2>О чём ролик?</h2><input type="text" data-in="topic" placeholder="Например: ${FORMATS[S.format].t}" value="${esc(S.topic)}" maxlength="70" aria-label="Тема ролика">
+    <label class="f">Формат</label>${sel(Object.entries(FORMATS).map(([k, f]) => [k, f.n]), S.format, 'format')}
+    <label class="f" for="bd">О чём расскажем</label><textarea id="bd" data-in="body" rows="5" placeholder="${esc(FORMATS[S.format].ph)}">${esc(S.body)}</textarea><p class="mut">Одна строка станет одним экраном. Можно вставить готовый текст, я сам разобью его на экраны.</p>
+    <label class="f" for="ct">Что сделать зрителю в конце</label><input type="text" id="ct" data-in="cta" placeholder="Например: Напиши ПЛАН в комментариях" value="${esc(S.cta)}" maxlength="90">
+    <div id="hooks">${hookBox()}</div>
+    ${S.topic || S.body ? '' : '<button class="btn alt wide" data-act="sample">Показать на примере</button>'}`;
+    foot(`<button class="btn" data-act="build">Разбить на экраны</button>`);
+  },
+  text() {
+    app.innerHTML = `<p>Нажми на слово, чтобы выделить его цветом. Нажми ещё раз, чтобы убрать выделение.</p>
+    ${S.scenes.map((s, i) => `<div class="sc"><div class="h"><span>Экран ${i + 1}${s.role === 'hook' ? ': первая фраза' : s.role === 'cta' ? ': призыв в конце' : ''}</span>${s.role === 'body' ? `<button data-act="del" data-v="${i}">Убрать</button>` : ''}</div>
+      <textarea data-sc="${i}" aria-label="Текст экрана ${i + 1}">${esc(s.text)}</textarea><div class="ws" id="ws${i}">${chips(i)}</div></div>`).join('')}
+    <button class="btn alt wide" data-act="add">Добавить экран</button><div id="len"></div>`;
+    lenNote(); foot(`<button class="btn" data-act="go" data-v="media">Дальше: фото и видео</button>`);
+  },
+  media() {
+    app.innerHTML = `<label class="drop">Выбрать фото и видео<span>Можно сразу несколько. Лучше вертикальные, от трёх штук.</span><input type="file" id="fl" accept="image/*,video/*" multiple></label>
+    <div class="grid">${media.map((m, i) => `<div class="th" data-i="${i}"><b>${i + 1}</b>${m.type === 'video' ? `<em>${Math.round(m.duration)} с</em>` : ''}<div><button data-act="mv" data-v="${i},-1" aria-label="Поставить раньше" ${i ? '' : 'disabled'}>←</button><button data-act="rm" data-v="${i}" aria-label="Убрать">✕</button><button data-act="mv" data-v="${i},1" aria-label="Поставить позже" ${i < media.length - 1 ? '' : 'disabled'}>→</button></div></div>`).join('')}</div>
+    <div class="note">${media.length ? 'Порядок здесь такой же, как в ролике. Поменять его можно стрелками.' : 'Файлы остаются на твоём устройстве и никуда не отправляются. Если закрыть приложение, их нужно будет выбрать снова, а текст сохранится.'}</div>`;
+    app.querySelectorAll('.th').forEach((e, i) => { const s = media[i].img || media[i].poster, c = document.createElement('canvas'); c.width = 240; c.height = 373; const k = Math.max(240 / s.width, 373 / s.height); c.getContext('2d').drawImage(s, (240 - s.width * k) / 2, (373 - s.height * k) / 2, s.width * k, s.height * k); e.prepend(c); });
+    $('#fl').onchange = async e => {
+      const fs = [...e.target.files]; if (!fs.length) return; let bad = [];
+      foot(`<button class="btn" disabled>Открываю файлы…</button>`);
+      for (const f of fs) { const m = await addFile(f); m ? media.push(m) : bad.push(f.name); }
+      touch(); if (screen !== 'media') return; V.media();
+      if (bad.length) app.insertAdjacentHTML('beforeend', `<div class="note warn">Не открылось: ${esc(bad.join(', '))}. На айфоне помогает так: Настройки → Камера → Форматы → Наиболее совместимые, и снять заново. Или возьми файл в формате MP4 или JPG.</div>`);
+    };
+    foot(`<button class="btn" data-act="go" data-v="edit">${media.length ? 'Дальше: монтаж' : 'Продолжить без фото и видео'}</button>`);
+  },
+  edit() {
+    app.innerHTML = `<div class="stage"><canvas id="cv" width="${W}" height="${H}"></canvas><button class="pl" data-act="play" aria-label="Смотреть"><i>▶</i></button></div>
+    <div class="seek"><span id="now">0:00</span><input type="range" id="sk" min="0" max="1000" value="0" aria-label="Перемотка"><span id="all"></span></div>
+    <div class="tabs">${[['text', 'Текст'], ['sound', 'Звук'], ['look', 'Вид']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${n}</button>`).join('')}</div><div id="opt">${opts()}</div>`;
+    mount(); foot(`<button class="btn" data-act="render">Собрать готовое видео</button>`);
+  },
+  ok() {
+    app.innerHTML = `<div class="stage"><video id="rv" src="${result.url}" controls playsinline></video></div>
+    <p class="mut" style="text-align:center;margin-top:10px">${Math.round(result.sec)} сек · ${(result.blob.size / 1048576).toFixed(1)} МБ · ${result.mp4 ? 'MP4' : 'WebM'}</p>
+    ${result.mp4 ? '' : '<div class="note warn">Этот браузер умеет записывать только WebM, а Instagram его не принимает. Открой Мастерконт в Safari или в свежем Chrome, там получится MP4.</div>'}
+    <div id="fix" hidden><h2>Что доработать?</h2><div class="chips"><button class="chip" data-act="go" data-v="text">Текст</button><button class="chip" data-act="go" data-v="media">Фото и видео</button><button class="chip" data-act="fix" data-v="sound">Звук</button><button class="chip" data-act="fix" data-v="look">Вид и длину</button></div></div>`;
+    foot(`<button class="btn alt" data-act="showfix">На доработку</button><button class="btn" data-act="go" data-v="publish">Утверждаю</button>`);
+  },
+  publish() {
+    if (!S.caps) makeCaps();
+    const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['tg', 'Telegram', 1024]], can = result && navigator.canShare?.({ files: [result.file] });
+    app.innerHTML = `<h2>Готовый ролик</h2>${can ? '<button class="btn wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>' : ''}
+    <button class="btn alt wide" data-act="dl">Сохранить видео</button>
+    <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea><button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
+    <div class="note"><b>Автопостинг ещё не подключён.</b> Когда подключим твои аккаунты, утверждённый ролик будет уходить в Instagram, TikTok и Telegram сам.</div>`;
+    app.querySelectorAll('[data-cap]').forEach(count);
+    foot(`<button class="btn alt" data-act="go" data-v="carousel">Сделать карусель</button><button class="btn" data-act="go" data-v="home">Готово</button>`);
+  },
+  carousel() {
+    const sc = S.scenes.filter(s => s.text.trim());
+    app.innerHTML = `<p>${sc.length} ${plural(sc.length, 'слайд', 'слайда', 'слайдов')} по тексту черновика. Листай вбок.</p><div class="slides">${sc.map(() => `<canvas width="1080" height="1350"></canvas>`).join('')}</div>
+    <h2>Вид текста</h2>${sel(STYLES, S.style, 'style')}<h2>Цвет бренда</h2>${colors()}<button class="btn alt wide" data-act="go" data-v="text">Изменить текст</button>${media.length ? '' : '<button class="btn alt wide" data-act="go" data-v="media">Добавить фото на слайды</button>'}`;
+    app.querySelectorAll('.slides canvas').forEach((c, i) => drawSlide(c.getContext('2d'), sc[i], i, sc.length, S, sc[i].role === 'cta' || !media.length ? null : media[i % media.length]));
+    foot(`<button class="btn" data-act="slides">Сохранить слайды</button>`);
+  },
+};
+const STYLES = [['big', 'Крупно'], ['card', 'Плашка'], ['sub', 'Субтитры']];
+const COLORS = ['#C8E6D0', '#C0392B', '#D9D3F0', '#BFD9F2', '#1F2A44', '#F3D3DC'];
+const colors = () => `<div class="chips">${COLORS.map(c => `<button class="sw ${c === S.color ? 'on' : ''}" style="background:${c}" data-act="color" data-v="${c}" aria-label="Цвет ${c}"></button>`).join('')}<label class="sw own ${COLORS.includes(S.color) ? '' : 'on'}" title="Свой цвет"><input type="color" data-color value="${S.color}" aria-label="Свой цвет"></label></div>`;
+const hookBox = () => { const h = hooks(); return h.length ? `<label class="f">Первая фраза</label>${h.map(x => `<button class="pick ${x === S.hook ? 'on' : ''}" data-act="hook" data-v="${esc(x)}">${esc(x.replaceAll('*', ''))}</button>`).join('')}<input type="text" data-in="ownHook" placeholder="Или напиши свою" value="${esc(S.ownHook || '')}" maxlength="90" aria-label="Своя первая фраза">` : ''; };
+const chips = i => words(S.scenes[i].text).map((w, k) => `<button class="w ${S.scenes[i].hl.includes(k) ? 'on' : ''}" data-act="hl" data-v="${i},${k}" aria-pressed="${S.scenes[i].hl.includes(k)}">${esc(w)}</button>`).join('');
+function lenNote() {
+  const tl = buildTimeline(S, media), n = Math.round(tl.need), e = $('#len'); if (!e) return;
+  e.innerHTML = tl.need > 42 ? `<div class="note warn">Текста много: чтобы его прочитать, нужно около ${n} секунд. Сократи фразы или убери экран, тогда ролик уложится в 40 секунд.</div>` : tl.need < 20 ? `<div class="note">Текста хватает примерно на ${n} ${plural(n, 'секунду', 'секунды', 'секунд')}. Для ролика на 30–40 секунд добавь ещё один или два экрана, иначе фразы будут висеть слишком долго.</div>` : `<div class="note">Чтобы прочитать этот текст, нужно около ${n} ${plural(n, 'секунды', 'секунд', 'секунд')}. Длину ролика выберешь на монтаже.</div>`;
+}
+function opts() {
+  if (tab === 'text') return `<h2>Вид текста</h2>${sel(STYLES, S.style, 'style')}<h2>Где стоит текст</h2>${sel([['top', 'Сверху'], ['mid', 'По центру'], ['low', 'Ниже']], S.pos, 'pos')}<button class="btn alt wide" style="margin-top:20px" data-act="go" data-v="text">Изменить слова и выделение</button>`;
+  if (tab === 'sound') return `<h2>Звук в начале</h2><p class="mut">Он звучит вместе с первой фразой. Нажми, чтобы послушать.</p>${sel(FX_LIST, S.fx, 'fx')}<h2>Звук при смене экрана</h2>${sel(CUT_LIST, S.cut, 'cut')}<h2>Музыка</h2>${sel(MUSIC_LIST, S.music, 'music')}
+    ${S.music === 'own' ? `<label class="drop" style="margin-top:12px;padding:16px">${own ? esc(ownName) : 'Выбрать файл с музыкой'}<span>${own ? 'Нажми, чтобы заменить' : 'Пока файл не выбран, ролик будет без музыки. Бери музыку, на которую у тебя есть права.'}</span><input type="file" id="mu" accept="audio/*"></label>` : ''}
+    ${S.music !== 'none' ? `<label class="f" for="vl">Громкость музыки</label><input type="range" id="vl" min="0" max="100" value="${Math.round(S.vol * 100)}">` : ''}
+    ${media.some(m => m.type === 'video') ? `<label class="tg"><span>Оставить звук из моих видео</span><input type="checkbox" id="kp" ${S.keep ? 'checked' : ''}></label>` : ''}`;
+  return `<h2>Длина ролика</h2>${sel([[30, '30 секунд'], [35, '35 секунд'], [40, '40 секунд']], S.target, 'target')}<h2>Смена кадров</h2>${sel([['zoom', 'Приближение'], ['slide', 'Сдвиг'], ['flash', 'Вспышка'], ['none', 'Без эффекта']], S.trans, 'trans')}<h2>Цвет бренда</h2>${colors()}`;
+}
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function mount() {
+  player?.stop(); const old = player; player = new Player($('#cv')); if (old) { player.ac = old.ac; player.vids = old.vids; player.t = old.t; }
+  player.onTime = (t, all) => { const s = $('#sk'); if (!s) return; s.value = t / all * 1000; $('#now').textContent = mmss(t); $('#all').textContent = mmss(all); };
+  player.onState = on => $('.pl')?.classList.toggle('on', on);
+  $('#sk').oninput = e => { player.stop(); player.seek(e.target.value / 1000 * player.tl.total); };
+  bindOpt(); feed();
+}
+function feed() { player.set(buildTimeline(S, media), { ...S }, { hook: S.fx, cut: S.cut, music: S.music === 'own' && !own ? 'none' : S.music, own, vol: S.vol, keep: S.keep && media.some(m => m.type === 'video') }); }
+function bindOpt() {
+  const v = $('#vl'), k = $('#kp'), m = $('#mu');
+  if (v) v.onchange = () => { S.vol = v.value / 100; touch(); feed(); };
+  if (k) k.onchange = () => { S.keep = k.checked; touch(); feed(); };
+  if (m) m.onchange = async () => { const f = m.files[0]; if (!f) return; try { own = await player.audio().decodeAudioData(await f.arrayBuffer()); ownName = f.name; touch(); reopt(); feed(); } catch { toast('Этот файл не открылся. Попробуй MP3 или M4A.'); } };
+}
+const reopt = () => { $('#opt').innerHTML = opts(); bindOpt(); };
+const foot = h => { bar.innerHTML = h; };
+function go(s) {
+  if (busy) return;
+  if (['ok', 'publish'].includes(s) && !result) s = 'edit';
+  player?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
+  const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = i >= 0 ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
+}
+$('#back').onclick = () => { const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+function count(t) { const e = $('#c' + t.dataset.cap), n = t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
+
+async function render() {
+  if (busy) return;
+  if (!Player.mime()) return toast('Этот браузер не умеет записывать видео. Открой в Safari или Chrome.');
+  busy = true; player.stop(); $('.tabs').hidden = true; $('.seek').hidden = true; $('.pl').hidden = true;
+  $('#opt').innerHTML = `<div class="prog"><i></i></div><p id="pt">Собираю ролик…</p><p class="mut">Не закрывай и не сворачивай экран: сборка идёт столько же, сколько длится ролик.</p>`;
+  foot(`<button class="btn alt" data-act="cancel">Остановить</button>`);
+  player.onTime = (t, all) => { const b = $('.prog i'); if (b) { b.style.width = t / all * 100 + '%'; $('#pt').textContent = `Собираю ролик: осталось ${Math.max(0, Math.ceil(all - t))} с`; } };
+  let err; try {
+    const sec = player.tl.total, r = await player.record(), ext = r.mp4 ? 'mp4' : 'webm';
+    if (result?.url) URL.revokeObjectURL(result.url);
+    result = { ...r, sec, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) };
+  } catch (e) { err = e; }
+  busy = false;
+  if (err) { go('edit'); toast(err.message === 'hidden' ? 'Экран был свёрнут, сборка остановилась. Запусти ещё раз.' : err.message === 'cancel' ? 'Сборка остановлена.' : 'Не получилось собрать видео. Попробуй ещё раз.'); if (!['hidden', 'cancel'].includes(err.message)) console.error(err); }
+  else go('ok');
+}
+const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+
+const A = {
+  go, play: () => player.playing ? player.stop() : player.play(),
+  start(v) { if (v === 'new' && S.scenes.length) { if (!confirm('Начать новый ролик? Текст черновика удалится, твой стиль останется.')) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go('idea'); },
+  format(v) { S.format = v; save(); V.idea(); }, hook(v) { S.hook = v; S.ownHook = ''; save(); $('#hooks').innerHTML = hookBox(); },
+  sample() { Object.assign(S, { topic: 'Reels без съёмочной группы', format: 'steps', ownHook: '', hook: '', body: 'Возьми три видео из галереи, подойдут даже старые\nОдна мысль на один экран\nПервая фраза решает, досмотрят ли ролик\nКрупный текст читают даже без звука\nВ конце скажи, что сделать зрителю', cta: 'Сохрани и попробуй сегодня' }); save(); V.idea(); },
+  build() {
+    if (!S.topic.trim()) return toast('Напиши, о чём ролик'); if (!bodyLines().length) return toast('Добавь хотя бы одну строку: о чём расскажем');
+    if (S.ownHook?.trim()) S.hook = S.ownHook.trim(); else if (!hooks().includes(S.hook)) S.hook = hooks()[0];
+    makeScenes(); go('text');
+  },
+  hl(v) { const [i, k] = v.split(',').map(Number), h = S.scenes[i].hl; S.scenes[i].hl = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; touch(); $('#ws' + i).innerHTML = chips(i); },
+  del(v) { S.scenes.splice(+v, 1); S.caps = null; touch(); V.text(); },
+  add() { const c = S.scenes.findIndex(s => s.role === 'cta'), s = { role: 'body', text: '', hl: [] }; c < 0 ? S.scenes.push(s) : S.scenes.splice(c, 0, s); touch(); V.text(); app.querySelector(`[data-sc="${S.scenes.indexOf(s)}"]`).focus(); },
+  mv(v) { const [i, d] = v.split(',').map(Number);[media[i], media[i + d]] = [media[i + d], media[i]]; touch(); V.media(); },
+  rm(v) { const [m] = media.splice(+v, 1); if (m.url) URL.revokeObjectURL(m.url); touch(); V.media(); },
+  tab(v) { tab = v; app.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); reopt(); },
+  color(v) { S.color = v; touch(); restyle(); },
+  async fx(v) { S.fx = v; touch(); reopt(); feed(); hear(v); }, async cut(v) { S.cut = v; touch(); reopt(); feed(); hear(v); },
+  render, cancel: () => player.stop(), showfix() { $('#fix').hidden = false; $('#fix').scrollIntoView({ behavior: 'smooth' }); }, fix(v) { tab = v; go('edit'); },
+  async share() { try { await navigator.share({ files: [result.file] }); } catch (e) { if (e.name !== 'AbortError') toast('Телефон не дал отправить. Нажми «Сохранить видео».'); } },
+  dl: () => dl(result.blob, result.file.name),
+  async copy(v) { try { await navigator.clipboard.writeText(S.caps[v]); toast('Подпись скопирована'); } catch { const t = app.querySelector(`[data-cap="${v}"]`); t.focus(); t.select(); toast('Подпись выделена. Теперь скопируй её обычным способом.'); } },
+  async slides() {
+    const cs = [...app.querySelectorAll('.slides canvas')], fs = await Promise.all(cs.map((c, i) => new Promise(r => c.toBlob(b => r(new File([b], `slide-${i + 1}.png`, { type: 'image/png' })), 'image/png'))));
+    if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: fs })) { try { return await navigator.share({ files: fs }); } catch (e) { if (e.name === 'AbortError') return; } }
+    fs.forEach((f, i) => setTimeout(() => dl(f, f.name), i * 350));
+  },
+};
+for (const k of ['style', 'pos', 'music', 'trans', 'target']) A[k] = v => { S[k] = k === 'target' ? +v : v; touch(); restyle(); };
+async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac = player.audio(); ac.resume(); const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.7; s.buffer = b; s.connect(g); g.connect(ac.destination); s.start(); }
+function restyle() { if (screen === 'edit') { const t = player.t; reopt(); feed(); player.seek(t); } else { const y = scrollY, x = $('.slides')?.scrollLeft; V[screen](); scrollTo(0, y); if (x) $('.slides').scrollLeft = x; } }
+
+document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) A[b.dataset.act](b.dataset.v); });
+document.addEventListener('change', e => { if (e.target.matches('[data-color]')) A.color(e.target.value); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.in) { S[t.dataset.in] = t.value; save(); if (['topic', 'body'].includes(t.dataset.in)) { if (!S.ownHook && !hooks().includes(S.hook)) S.hook = hooks()[0] || ''; $('#hooks').innerHTML = hookBox(); } if (t.dataset.in === 'ownHook') app.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', !t.value && p.dataset.v === S.hook)); if (t.dataset.in === 'handle') touch(); if (t.dataset.in === 'tags') { S.caps = null; save(); } }
+  if (t.dataset.sc) { const s = S.scenes[t.dataset.sc], was = words(s.text), marked = s.hl.map(i => was[i]); s.text = t.value; const now = words(s.text); s.hl = now.length === was.length ? s.hl : now.map((w, i) => marked.includes(w) ? i : -1).filter(i => i >= 0); S.caps = null; touch(); $('#ws' + t.dataset.sc).innerHTML = chips(t.dataset.sc); lenNote(); }
+  if (t.dataset.cap) { S.caps[t.dataset.cap] = t.value; save(); count(t); }
+});
+addEventListener('load', () => { const tg = window.Telegram?.WebApp; if (tg?.initData !== undefined) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); } catch {} } });
+go('home'); loadFonts().then(() => { if (screen === 'edit') player?.draw(); if (screen === 'carousel') V.carousel(); });
+window.__mk = { get S() { return S; }, get media() { return media; }, get player() { return player; }, get result() { return result; }, go };
