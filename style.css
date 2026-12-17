@@ -67,6 +67,20 @@ input[type=range]{flex:1;width:100%;accent-color:var(--ink);height:32px}
 .cap .h span{font-size:13px;color:var(--ink2)}.cap .h .bad{color:var(--red);font-weight:600}.cap textarea{min-height:140px}
 .slides{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:4px 16px 12px}
 .slides canvas{width:74%;flex:none;border-radius:16px;scroll-snap-align:center;aspect-ratio:4/5}
-#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:.2s;max-width:88%;font-size:15px;z-index:9;text-align:center}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;display:block}
+.go i svg{width:30px;height:30px;margin:0 auto}
+.idea>b{font-size:17px}#aiBox{margin:12px 0}.idea p{margin:2px 0 8px}.idea ol{margin:0 0 10px;padding-left:22px;font-size:15px}.idea li{margin:3px 0}
+.fm{position:relative}.fm input[type=text],.fm textarea{padding-right:54px}
+.mic{position:absolute;right:3px;top:3px;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;color:var(--ink2)}
+.sheet{position:fixed;inset:0;z-index:8;background:rgba(16,24,44,.5);display:flex;align-items:flex-end;justify-content:center}
+.box{background:#fff;width:100%;max-width:520px;border-radius:22px 22px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom));max-height:88dvh;display:flex;flex-direction:column;overflow-y:auto}
+.box .h{display:flex;align-items:center;gap:10px;font-size:19px;margin-bottom:6px}
+.box .h i{width:14px;height:14px;border-radius:50%;background:#C9D1E0;flex:none}.box .h i.on{background:var(--red);animation:beat 1.4s ease-in-out infinite}
+@keyframes beat{50%{box-shadow:0 0 0 7px rgba(192,57,43,.18)}}
+.said{min-height:110px;max-height:38dvh;overflow-y:auto;background:var(--soft);border-radius:14px;padding:12px 14px}
+.said p{margin:0 0 8px;padding-bottom:8px;border-bottom:1px solid var(--line)}.said p:last-child{margin:0;padding:0;border:0}
+.said .dr{color:var(--ink2)}.said small{display:block;font-size:12px;font-weight:600;color:var(--ink2)}
+.box .btn.wide{flex:none}
+#toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:.2s;width:max-content;max-width:min(88%,440px);font-size:15px;z-index:9;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

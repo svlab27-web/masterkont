@@ -1,11 +1,13 @@
-import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612170958';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612170958';
+import { listen } from './voice.js?v=2612170958';
+import { NICHES, IDEAS } from './ideas.js?v=2612170958';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
-const KEY = 'masterkont1';
-const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null };
+const KEY = 'masterkont1', AI = document.querySelector('meta[name="mk-ai"]')?.content || ''; // адрес ИИ-помощника, пусто: ещё не подключён
+const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [] };
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false;
@@ -15,8 +17,8 @@ const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('
 
 /* ---------- тексты ---------- */
 const FORMATS = {
-  steps: { n: 'Пошагово', t: 'Reels без съёмочной группы', ph: 'Каждый шаг с новой строки:\nВозьми три видео из галереи\nОдна мысль на один экран\nДобавь призыв в конце', h: (T, n) => [`${T}: *${n} ${plural(n, 'шаг', 'шага', 'шагов')}*`, `С чего начать? *${T}*`, `Сохрани себе. ${T}, *по шагам*`] },
-  errors: { n: 'Ошибки', t: 'Первый Reels', ph: 'Каждая ошибка с новой строки', h: (T, n) => [`${T}: *${n} ${plural(n, 'ошибка', 'ошибки', 'ошибок')}*`, `${T}. *Проверь,* нет ли этого у тебя`, `*Стоп.* ${T}: так делать не надо`] },
+  steps: { n: 'Пошагово', t: 'Reels без съёмочной группы', ph: 'Каждый шаг с новой строки:\nВозьми три видео из галереи\nОдна мысль на один экран\nДобавь призыв в конце', h: (T, n) => [`${T}: *${n} ${plural(n, 'шаг', 'шага', 'шагов')}*`, `${T}: *с чего начать*`, `Сохрани себе. ${T}: *всё по шагам*`] },
+  errors: { n: 'Ошибки', t: 'Первый Reels', ph: 'Каждая ошибка с новой строки', h: (T, n) => [`${T}: *${n} ${plural(n, 'ошибка', 'ошибки', 'ошибок')}*`, `${T}. *Проверь,* нет ли у тебя этих ошибок`, `*Стоп.* ${T}: что мы делаем не так`] },
   myth: { n: 'Миф и правда', t: 'Для Reels нужна дорогая камера', ph: 'Первая строка: миф\nВторая строка: правда', h: T => [`${T}: *миф или правда?*`, `${T}. В это *верят многие*`, `Давай проверим. *${T}*`] },
   story: { n: 'Моя история', t: 'Мой первый Reels', ph: 'Что было, что произошло, чем закончилось', h: T => [`${T}. *Моя история*`, `${T}: *как это было у меня*`, `Об этом редко говорят вслух. *${T}*`] },
   answer: { n: 'Ответ на вопрос', t: 'Как снять Reels без студии', ph: 'Короткий ответ, потом пояснение', h: T => [`Меня часто спрашивают. *${T}?*`, `${T}? *Отвечаю коротко*`, `Вопрос дня. *${T}?*`] },
@@ -75,17 +77,24 @@ async function addFile(file) {
 
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
-const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель' };
+const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи' };
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
+
+const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
+const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15c-1.7-1.2-2.8-3-2.8-5.2a6.3 6.3 0 0 1 12.6 0c0 2.2-1.1 4-2.8 5.2z"/></svg>';
+const mic = (k, name) => `<button class="mic" data-act="dict" data-v="${k}" aria-label="Надиктовать: ${name}">${MIC}</button>`;
+const says = (k, name, field) => `<div class="fm">${field}${mic(k, name)}</div>`;
 
 const V = {
   home() {
     const can = S.scenes.length > 1;
     app.innerHTML = `<h1>Я твой контент-конвейер</h1><p>От идеи до готового Reels и карусели, с подписями для публикации.</p>
     <button class="go main" data-act="start" data-v="new"><i>▶</i><div><b>Создать Reels</b><span>30–40 секунд из твоих фото и видео</span></div></button>
+    <button class="go" data-act="start" data-v="voice"><i>${MIC}</i><div><b>Надиктовать идею</b><span>Расскажи вслух, я запишу и разложу по экранам</span></div></button>
+    <button class="go" data-act="start" data-v="ideas"><i>${BULB}</i><div><b>Подобрать идею</b><span>Предложу темы и пример текста для слайдов</span></div></button>
     ${can ? `<button class="go" data-act="go" data-v="text"><i>✎</i><div><b>Продолжить черновик</b><span>${esc(S.scenes[0].text)}</span></div></button>` : ''}
     <button class="go" data-act="${can ? 'go' : 'start'}" data-v="carousel"><i>▤</i><div><b>Создать карусель</b><span>${can ? 'Слайды из текста твоего черновика' : 'Сначала соберём текст, из него сделаем слайды'}</span></div></button>
-    <h2>Как это работает</h2><ol class="way"><li>Ты пишешь тему и о чём рассказать</li><li>Я предлагаю первую фразу и делю текст на экраны</li><li>Ты загружаешь фото и видео</li><li>Я собираю ролик со звуком и текстом</li><li>Ты утверждаешь или отправляешь на доработку</li><li>Я готовлю подписи для Instagram, TikTok и Telegram</li></ol>
+    <h2>Как это работает</h2><ol class="way"><li>Ты пишешь или диктуешь идею</li><li>Я предлагаю первую фразу и делю текст на экраны</li><li>Ты загружаешь фото и видео</li><li>Я собираю ролик со звуком и текстом</li><li>Ты утверждаешь или отправляешь на доработку</li><li>Я готовлю подписи для Instagram, TikTok и Telegram</li></ol>
     <h2>Твой стиль</h2><label class="f" for="hd">Подпись в ролике</label><input type="text" id="hd" data-in="handle" placeholder="@твой_аккаунт" value="${esc(S.handle)}" maxlength="32">
     <label class="f" for="tgs">Твои хештеги</label><input type="text" id="tgs" data-in="tags" placeholder="До пяти, через пробел" value="${esc(S.tags)}" maxlength="120"><p class="mut" style="margin-top:6px">Добавлю их в подписи для Instagram и TikTok.</p>
     <label class="f">Цвет бренда</label>${colors()}`;
@@ -93,18 +102,26 @@ const V = {
   idea() {
     const h = hooks();
     if (h.length && !h.includes(S.hook) && !S.ownHook) S.hook = h[0];
-    app.innerHTML = `<h2>О чём ролик?</h2><input type="text" data-in="topic" placeholder="Например: ${FORMATS[S.format].t}" value="${esc(S.topic)}" maxlength="70" aria-label="Тема ролика">
+    app.innerHTML = `<button class="go" data-act="dict" data-v="idea"><i>${MIC}</i><div><b>Надиктовать идею</b><span>${S.topic.trim() ? 'После каждой мысли делай паузу на пару секунд' : 'Назови тему, сделай паузу и рассказывай'}</span></div></button>
+    <button class="go" data-act="go" data-v="ideas"><i>${BULB}</i><div><b>Подобрать идею</b><span>Темы и пример текста для слайдов</span></div></button>
+    <h2 style="margin-top:20px">О чём ролик?</h2>${says('in-topic', 'тема', `<input type="text" data-in="topic" placeholder="Например: ${FORMATS[S.format].t}" value="${esc(S.topic)}" maxlength="70" aria-label="Тема ролика">`)}
     <label class="f">Формат</label>${sel(Object.entries(FORMATS).map(([k, f]) => [k, f.n]), S.format, 'format')}
-    <label class="f" for="bd">О чём расскажем</label><textarea id="bd" data-in="body" rows="5" placeholder="${esc(FORMATS[S.format].ph)}">${esc(S.body)}</textarea><p class="mut">Одна строка станет одним экраном. Можно вставить готовый текст, я сам разобью его на экраны.</p>
-    <label class="f" for="ct">Что сделать зрителю в конце</label><input type="text" id="ct" data-in="cta" placeholder="Например: Напиши ПЛАН в комментариях" value="${esc(S.cta)}" maxlength="90">
+    <label class="f" for="bd">О чём расскажем</label>${says('in-body', 'о чём расскажем', `<textarea id="bd" data-in="body" rows="5" placeholder="${esc(FORMATS[S.format].ph)}">${esc(S.body)}</textarea>`)}<p class="mut">Одна строка станет одним экраном. Можно вставить готовый текст, я сам разобью его на экраны.</p>
+    <label class="f" for="ct">Что сделать зрителю в конце</label>${says('in-cta', 'призыв в конце', `<input type="text" id="ct" data-in="cta" placeholder="Например: Напиши ПЛАН в комментариях" value="${esc(S.cta)}" maxlength="90">`)}
     <div id="hooks">${hookBox()}</div>
-    ${S.topic || S.body ? '' : '<button class="btn alt wide" data-act="sample">Показать на примере</button>'}`;
+    ${AI ? '<button class="btn alt wide" data-act="write">Предложить текст для слайдов</button><div id="aiBox"></div>' : ''}`;
     foot(`<button class="btn" data-act="build">Разбить на экраны</button>`);
+  },
+  ideas() {
+    const card = (x, k) => `<div class="sc idea"><b>${esc(x.topic)}</b><p class="mut">${FORMATS[x.format].n}</p><ol>${[x.hook, ...x.body.split('\n'), x.cta].filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ol>${x.tip ? `<p class="mut">${esc(x.tip)}</p>` : ''}<button class="btn alt wide" data-act="take" data-v="${k}">Взять эту идею</button></div>`;
+    app.innerHTML = `${AI ? `<h2>Придумать под твой блог</h2><label class="f" for="bl">О чём твой блог и для кого</label>${says('in-blog', 'о чём блог', `<textarea id="bl" data-in="blog" rows="2" maxlength="200" placeholder="Например: учу взрослых английскому с нуля">${esc(S.blog)}</textarea>`)}
+    <p class="mut" style="margin-top:6px">Этот текст уйдёт во внешний ИИ-сервис, личных данных в нём не пиши.</p><button class="btn wide" data-act="invent">${S.ai.length ? 'Придумать другие идеи' : 'Придумать идеи'}</button><div id="aiBox"></div>${S.ai.map((x, i) => card(x, 'ai-' + i)).join('')}` : ''}
+    <h2>Готовые идеи</h2><p>Выбери направление. В каждой идее уже есть пример текста для слайдов, его можно менять под себя.</p>${sel(NICHES, S.niche, 'niche')}<div style="margin-top:14px">${IDEAS[S.niche].map((x, i) => card(x, S.niche + '-' + i)).join('')}</div>`;
   },
   text() {
     app.innerHTML = `<p>Нажми на слово, чтобы выделить его цветом. Нажми ещё раз, чтобы убрать выделение.</p>
     ${S.scenes.map((s, i) => `<div class="sc"><div class="h"><span>Экран ${i + 1}${s.role === 'hook' ? ': первая фраза' : s.role === 'cta' ? ': призыв в конце' : ''}</span>${s.role === 'body' ? `<button data-act="del" data-v="${i}">Убрать</button>` : ''}</div>
-      <textarea data-sc="${i}" aria-label="Текст экрана ${i + 1}">${esc(s.text)}</textarea><div class="ws" id="ws${i}">${chips(i)}</div></div>`).join('')}
+      ${says(`sc-${i}`, `текст экрана ${i + 1}`, `<textarea data-sc="${i}" aria-label="Текст экрана ${i + 1}">${esc(s.text)}</textarea>`)}<div class="ws" id="ws${i}">${chips(i)}</div></div>`).join('')}
     <button class="btn alt wide" data-act="add">Добавить экран</button><div id="len"></div>`;
     lenNote(); foot(`<button class="btn" data-act="go" data-v="media">Дальше: фото и видео</button>`);
   },
@@ -129,7 +146,7 @@ const V = {
     mount(); foot(`<button class="btn" data-act="render">Собрать готовое видео</button>`);
   },
   ok() {
-    app.innerHTML = `<div class="stage"><video id="rv" src="${result.url}" controls playsinline></video></div>
+    app.innerHTML = `<div class="stage"><video id="rv" src="${result.url}#t=0.1" controls playsinline></video></div>
     <p class="mut" style="text-align:center;margin-top:10px">${Math.round(result.sec)} сек · ${(result.blob.size / 1048576).toFixed(1)} МБ · ${result.mp4 ? 'MP4' : 'WebM'}</p>
     ${result.mp4 ? '' : '<div class="note warn">Этот браузер умеет записывать только WebM, а Instagram его не принимает. Открой Мастерконт в Safari или в свежем Chrome, там получится MP4.</div>'}
     <div id="fix" hidden><h2>Что доработать?</h2><div class="chips"><button class="chip" data-act="go" data-v="text">Текст</button><button class="chip" data-act="go" data-v="media">Фото и видео</button><button class="chip" data-act="fix" data-v="sound">Звук</button><button class="chip" data-act="fix" data-v="look">Вид и длину</button></div></div>`;
@@ -156,7 +173,7 @@ const V = {
 const STYLES = [['big', 'Крупно'], ['card', 'Плашка'], ['sub', 'Субтитры']];
 const COLORS = ['#C8E6D0', '#C0392B', '#D9D3F0', '#BFD9F2', '#1F2A44', '#F3D3DC'];
 const colors = () => `<div class="chips">${COLORS.map(c => `<button class="sw ${c === S.color ? 'on' : ''}" style="background:${c}" data-act="color" data-v="${c}" aria-label="Цвет ${c}"></button>`).join('')}<label class="sw own ${COLORS.includes(S.color) ? '' : 'on'}" title="Свой цвет"><input type="color" data-color value="${S.color}" aria-label="Свой цвет"></label></div>`;
-const hookBox = () => { const h = hooks(); return h.length ? `<label class="f">Первая фраза</label>${h.map(x => `<button class="pick ${x === S.hook ? 'on' : ''}" data-act="hook" data-v="${esc(x)}">${esc(x.replaceAll('*', ''))}</button>`).join('')}<input type="text" data-in="ownHook" placeholder="Или напиши свою" value="${esc(S.ownHook || '')}" maxlength="90" aria-label="Своя первая фраза">` : ''; };
+const hookBox = () => { const h = hooks(); return h.length ? `<label class="f">Первая фраза</label>${h.map(x => `<button class="pick ${x === S.hook ? 'on' : ''}" data-act="hook" data-v="${esc(x)}">${esc(x.replaceAll('*', ''))}</button>`).join('')}${says('in-ownHook', 'своя первая фраза', `<input type="text" data-in="ownHook" placeholder="Или напиши свою" value="${esc(S.ownHook || '')}" maxlength="90" aria-label="Своя первая фраза">`)}` : ''; };
 const chips = i => words(S.scenes[i].text).map((w, k) => `<button class="w ${S.scenes[i].hl.includes(k) ? 'on' : ''}" data-act="hl" data-v="${i},${k}" aria-pressed="${S.scenes[i].hl.includes(k)}">${esc(w)}</button>`).join('');
 function lenNote() {
   const tl = buildTimeline(S, media), n = Math.round(tl.need), e = $('#len'); if (!e) return;
@@ -190,10 +207,10 @@ const foot = h => { bar.innerHTML = h; };
 function go(s) {
   if (busy) return;
   if (['ok', 'publish'].includes(s) && !result) s = 'edit';
-  player?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
+  earNo(); player?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
   const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = i >= 0 ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
 }
-$('#back').onclick = () => { const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+$('#back').onclick = () => { if (screen === 'ideas') return go('idea'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
 async function render() {
@@ -214,15 +231,84 @@ async function render() {
 }
 const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 
+/* ---------- идеи ---------- */
+function useIdea(x) {
+  if (S.body.trim() && S.body.trim() !== x.body && !confirm('Заменить текст, который уже записан?')) return;
+  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook }); save(); go('idea');
+  toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : 'Готово. Поменяй текст под себя.');
+}
+const AI_ERR = { limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.' };
+let asking = false;
+async function ask(body, wait) {
+  if (asking) return null; asking = true; const box = $('#aiBox'); box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
+  let d; try { const r = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mk-code': encodeURIComponent(S.code) }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
+  asking = false; box.innerHTML = ''; if (d.ideas) return d.ideas;
+  box.innerHTML = d.error === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>` : `<p class="note warn">${AI_ERR[d.error] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
+  return null;
+}
+
+/* ---------- диктовка ---------- */
+let ear = null;
+const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+const KEYS = matchMedia('(pointer:coarse)').matches ? 'Есть другой способ: нажми «Перейти к полю», потом значок микрофона на клавиатуре.' : 'Или напиши текст в поле.';
+const FAIL = { 'not-allowed': 'Нет доступа к микрофону. Разреши его для этого сайта в настройках браузера и попробуй снова.', 'audio-capture': 'Микрофон не найден. Проверь, подключён ли он и не занят ли другим приложением.', network: 'Нет связи со службой распознавания речи. Проверь интернет и попробуй снова.' };
+function dict(v) {
+  if (ear) return;
+  const idea = v === 'idea', [k, n] = v.split('-'), field = () => app.querySelector(idea ? '[data-in="body"]' : `[data-${k}="${n}"]`), many = idea || n === 'body', named = idea && !S.topic.trim();
+  document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="ear" role="dialog" aria-modal="true" aria-labelledby="vt"><div class="box"><div class="h"><i id="vd"></i><b id="vt" aria-live="polite"></b></div>
+    <p class="mut" id="vh"></p><div class="said" id="vx"></div><button class="btn alt wide" id="vm" data-act="earMore" hidden>Продолжить диктовку</button><button class="btn alt wide" id="vk" data-act="earKeys" hidden>Перейти к полю</button>
+    <div class="row" style="margin-top:12px"><button class="btn alt" data-act="earNo">Отмена</button><button class="btn" id="vo" data-act="earOk" disabled>Готово</button></div>
+    <p class="mut" id="vp" style="margin:12px 0 0;font-size:13px">Речь распознаёт браузер, для этого звук может уходить на серверы его разработчика, например Google или Apple. Мастерконт звук не хранит, остаётся только текст.</p></div></div>`);
+  const hint = named ? 'Сначала назови тему и помолчи пару секунд. Потом рассказывай по одной мысли: после такой же паузы начнётся новый экран.' : many ? 'Рассказывай по одной мысли: после паузы в пару секунд начнётся новый экран.' : 'Говори, текст появится здесь.';
+  const set = (t, h, on) => { $('#vt').textContent = t; $('#vh').textContent = h; $('#vd').className = on ? 'on' : ''; };
+  let slow; const me = { v, idea, many, field, lines: [] };
+  const l = listen({
+    onText(lines, draft) { me.lines = lines; if (ear !== me) return; $('#vo').disabled = !lines.length; const x = $('#vx'); x.innerHTML = many ? lines.map((t, i) => `<p class="${draft && i === lines.length - 1 ? 'dr' : ''}">${named && !i ? '<small>Тема</small>' : ''}${esc(cap1(t))}</p>`).join('') : `<p class="${draft ? 'dr' : ''}">${esc(lines.join(' '))}</p>`; x.scrollTop = x.scrollHeight; },
+    onState(s) {
+      clearTimeout(slow); $('#vm').hidden = s !== 'quiet';
+      if (s === 'on') set('Слушаю', hint, true);
+      if (s === 'quiet') set('Пока тихо', me.lines.length ? 'Я перестал слушать. Можно продолжить диктовку или нажать «Готово».' : 'Я перестал слушать. Нажми «Продолжить диктовку» и говори чуть громче.', false);
+      if (s === 'start') { set('Включаю микрофон…', 'Если браузер спросит про микрофон, разреши.', false); slow = setTimeout(() => { if (ear !== me) return; $('#vh').textContent = 'Микрофон пока не включился. ' + KEYS; $('#vk').hidden = false; }, 8000); }
+    },
+    onFail(code) { clearTimeout(slow); if (ear !== me) return; set(me.lines.length ? 'Диктовка прервалась' : 'Диктовка не включилась', `${me.lines.length ? 'Записанное не пропало, нажми «Готово». ' : ''}${FAIL[code] || 'Этот браузер не умеет распознавать речь. ' + (matchMedia('(pointer:coarse)').matches ? '' : 'Открой Мастерконт в Chrome или Safari.')} ${me.lines.length ? '' : KEYS}`, false); $('#vk').hidden = !!me.lines.length; $('#vm').hidden = true; $('#vp').hidden = true; },
+  });
+  ear = Object.assign(me, l, { end() { clearTimeout(slow); } }); $('#ear [data-act="earNo"]').focus();
+}
+function earNo() { if (!ear) return; const e = ear; ear = null; e.end(); e.cancel(); $('#ear').remove(); }
+async function earOk() {
+  const e = ear; if (!e || e.wait) return; e.wait = true; $('#vo').disabled = true; $('#vt').textContent = 'Сохраняю текст…';
+  const lines = await e.stop(); if (ear !== e) return; earNo(); if (lines.length) put(e, lines);
+}
+function put(e, lines) {
+  const add = (was, t, sep) => was.trim() ? was.trimEnd() + sep + t : cap1(t);
+  if (e.idea) {
+    const L = lines.map(cap1); let msg = 'Записал. Проверь текст, его можно поправить.', aim = '';
+    if (!S.topic.trim()) { if (L[0].length <= 70) { S.topic = L.shift().replace(/[.,;:]+$/, ''); if (!L.length && !S.body.trim()) msg = 'Тему записал. Теперь надиктуй, о чём рассказать.'; } else { msg = 'Записал. Осталось коротко назвать тему.'; aim = 'topic'; } }
+    if (L.length) S.body = add(S.body, L.join('\n'), '\n');
+    save(); V.idea(); if (aim) $(`[data-in="${aim}"]`).focus(); return toast(msg);
+  }
+  const f = e.field(); if (!f) return;
+  let t = e.many ? add(f.value, lines.map(cap1).join('\n'), '\n') : add(f.value, lines.join(' '), ' '); const m = f.maxLength;
+  if (m > 0 && t.length > m) { t = t.slice(0, m + 1).replace(/\s+\S*$/, '').slice(0, m); toast('Получилось длинно, конец не поместился. Проверь фразу.'); }
+  f.value = t; f.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') earNo(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ear) ear.lines.length ? earOk() : earNo(); });
+
 const A = {
   go, play: () => player.playing ? player.stop() : player.play(),
-  start(v) { if (v === 'new' && S.scenes.length) { if (!confirm('Начать новый ролик? Текст черновика удалится, твой стиль останется.')) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go('idea'); },
+  start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!confirm('Начать новый ролик? Текст черновика удалится, твой стиль останется.')) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
+  niche(v) { S.niche = v; save(); const y = scrollY; V.ideas(); scrollTo(0, y); },
+  take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
+  async invent() { if (!S.blog.trim()) return toast('Напиши, о чём твой блог'); const r = await ask({ mode: 'ideas', niche: S.blog, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
+  async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
+  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : 'write'](); },
+  dict, earOk, earNo, earMore() { $('#vm').hidden = true; ear.more(); }, earKeys() { const f = ear.field; earNo(); f()?.focus(); },
   format(v) { S.format = v; save(); V.idea(); }, hook(v) { S.hook = v; S.ownHook = ''; save(); $('#hooks').innerHTML = hookBox(); },
-  sample() { Object.assign(S, { topic: 'Reels без съёмочной группы', format: 'steps', ownHook: '', hook: '', body: 'Возьми три видео из галереи, подойдут даже старые\nОдна мысль на один экран\nПервая фраза решает, досмотрят ли ролик\nКрупный текст читают даже без звука\nВ конце скажи, что сделать зрителю', cta: 'Сохрани и попробуй сегодня' }); save(); V.idea(); },
   build() {
     if (!S.topic.trim()) return toast('Напиши, о чём ролик'); if (!bodyLines().length) return toast('Добавь хотя бы одну строку: о чём расскажем');
     if (S.ownHook?.trim()) S.hook = S.ownHook.trim(); else if (!hooks().includes(S.hook)) S.hook = hooks()[0];
-    makeScenes(); go('text');
+    makeScenes(); go('text'); if (S.scenes.some(s => s.text.includes('…'))) toast('В тексте остались многоточия. Впиши вместо них своё.');
   },
   hl(v) { const [i, k] = v.split(',').map(Number), h = S.scenes[i].hl; S.scenes[i].hl = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; touch(); $('#ws' + i).innerHTML = chips(i); },
   del(v) { S.scenes.splice(+v, 1); S.caps = null; touch(); V.text(); },
