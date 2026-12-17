@@ -1,4 +1,4 @@
-import { Player, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js';
 import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
@@ -53,11 +53,21 @@ async function addFile(file) {
   const id = 'm' + (++uid), url = URL.createObjectURL(file), isV = file.type.startsWith('video') || /\.(mov|mp4|m4v|webm)$/i.test(file.name);
   const toCanvas = (src, w, h, max) => { const k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c; };
   try {
-    if (!isV) { const im = new Image(); im.src = url; await im.decode(); const img = toCanvas(im, im.naturalWidth, im.naturalHeight, 2400); URL.revokeObjectURL(url); return { id, type: 'photo', name: file.name, img }; }
+    if (!isV) {
+      const im = new Image(); im.src = url;
+      try { await im.decode(); } catch (e) { // HEIC с айфона понимает только Safari, в остальных браузерах переводим в JPG прямо на устройстве
+        if (!/hei[cf]/i.test(file.type + file.name)) throw e;
+        const { heicTo } = await import('https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/heic-to.min.js'), u = URL.createObjectURL(await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 }));
+        im.src = u; await im.decode(); URL.revokeObjectURL(u);
+      }
+      const img = toCanvas(im, im.naturalWidth, im.naturalHeight, 2400); URL.revokeObjectURL(url); return { id, type: 'photo', name: file.name, img };
+    }
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
-    await new Promise((ok, no) => { v.onloadeddata = ok; v.onerror = no; setTimeout(no, 20000); });
+    await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = no; setTimeout(no, 20000); v.load(); });
     if (!v.videoWidth) throw 0;
+    await wake(v);
     await new Promise(ok => { v.onseeked = ok; v.currentTime = Math.min(1, v.duration * 0.15); setTimeout(ok, 3000); });
+    if (v.requestVideoFrameCallback) await new Promise(ok => { v.requestVideoFrameCallback(ok); setTimeout(ok, 400); });
     const poster = toCanvas(v, v.videoWidth, v.videoHeight, 1920), duration = v.duration; v.removeAttribute('src'); v.load();
     return { id, type: 'video', name: file.name, url, duration, poster };
   } catch { URL.revokeObjectURL(url); return null; }
@@ -106,7 +116,7 @@ const V = {
     $('#fl').onchange = async e => {
       const fs = [...e.target.files]; if (!fs.length) return; let bad = [];
       foot(`<button class="btn" disabled>Открываю файлы…</button>`);
-      for (const f of fs) { const m = await addFile(f); m ? media.push(m) : bad.push(f.name); }
+      for (const [i, f] of fs.entries()) { if (fs.length > 1 && screen === 'media') foot(`<button class="btn" disabled>Открываю файл ${i + 1} из ${fs.length}…</button>`); const m = await addFile(f); m ? media.push(m) : bad.push(f.name); }
       touch(); if (screen !== 'media') return; V.media();
       if (bad.length) app.insertAdjacentHTML('beforeend', `<div class="note warn">Не открылось: ${esc(bad.join(', '))}. На айфоне помогает так: Настройки → Камера → Форматы → Наиболее совместимые, и снять заново. Или возьми файл в формате MP4 или JPG.</div>`);
     };

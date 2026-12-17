@@ -210,20 +210,28 @@ export function drawSlide(ctx, sc, i, n, look, item) {
 }
 
 /* ---------- проигрывание и запись ---------- */
+// Айфон не отдаёт кадры видео, пока его не запустить: включаем без звука и сразу ставим на паузу.
+export async function wake(v) {
+  if (v.readyState >= 2) return;
+  const was = v.muted; v.muted = true; v.playsInline = true;
+  try { await Promise.race([v.play(), new Promise(r => setTimeout(r, 4000))]); } catch {} // в режиме экономии заряда запуск могут запретить
+  if (!v._on) v.pause(); v.muted = was;
+}
 export class Player {
   constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext('2d'); this.t = 0; this.vids = {}; this.playing = false; this.ver = 0; }
   set(tl, look, snd) {
     this.stop(); this.tl = tl; this.look = look; this.snd = snd; this.t = Math.min(this.t, Math.max(0, tl.total - 0.05)); this.ver++;
-    const old = this.vids; this.vids = {};
+    const old = this.vids, fresh = [], ver = this.ver; this.vids = {};
     for (const sh of tl.shots) if (sh.item?.type === 'video') {
       const o = old[sh.n]; let v;
       if (o && o._id === sh.item.id) { v = o; delete old[sh.n]; }
-      else { v = document.createElement('video'); v.src = sh.item.url; v.playsInline = true; v.muted = true; v.preload = 'auto'; v._id = sh.item.id; }
+      else { v = document.createElement('video'); v.src = sh.item.url; v.playsInline = true; v.muted = true; v.preload = 'auto'; v._id = sh.item.id; fresh.push([v, sh.offset]); }
       if (Math.abs(v.currentTime - sh.offset) > 0.05) v.currentTime = sh.offset;
       this.vids[sh.n] = v;
     }
     Object.values(old).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     this.seek(this.t);
+    (async () => { for (const [v, at] of fresh) { if (this.playing || !v.src) continue; await wake(v); if (!this.playing && ver === this.ver) { v.currentTime = at; this.seek(this.t); } } })();
   }
   draw() { if (this.tl?.total) drawFrame(this.ctx, this.tl, this.t, this.look, this.vids); }
   shotAt(t) { return this.tl.shots.findLast(s => s.start <= t + 1e-4) || this.tl.shots[0]; }
