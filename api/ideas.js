@@ -20,7 +20,7 @@ export default async function handler(req, res) {
   const no = (c, error) => res.status(c).json({ error });
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return no(405, 'method');
-  const { AI_KEY, MK_CODE, AI_URL = 'https://api.deepseek.com/chat/completions', AI_MODEL = 'deepseek-chat' } = process.env;
+  const { AI_KEY, MK_CODE, AI_URL = 'https://api.deepseek.com/chat/completions', AI_MODEL = 'deepseek-flash' } = process.env;
   if (!AI_KEY || !MK_CODE) return no(503, 'setup');
   if (req.headers['x-mk-code'] !== encodeURIComponent(MK_CODE)) return no(401, 'code');
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
@@ -30,7 +30,7 @@ export default async function handler(req, res) {
   const data = `<данные>\n${niche ? `О чём блог и для кого: ${niche}\n` : ''}${topic ? `Тема: ${topic}\n` : ''}${said ? `Мысли автора: ${said}\n` : ''}</данные>`;
   const ask = text ? `Составь один сценарий на эту тему в формате ${FORMATS.includes(b.format) ? b.format : 'answer'}. Сохрани мысли автора и порядок, убери лишние слова, недостающее дополни.` : `Придумай 4 разные идеи для этого блога. Форматы не повторяй. Бери конкретные ситуации и вопросы этих людей, а не общие слова.${b.seen?.length ? ` Эти темы уже были, предложи другие: ${b.seen.slice(0, 20).map(x => clean(x, 80)).join('; ')}.` : ''}`;
   try {
-    const r = await fetch(AI_URL, { method: 'POST', signal: AbortSignal.timeout(50000), headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` }, body: JSON.stringify({ model: AI_MODEL, temperature: 0.9, max_tokens: 2000, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: `${ask}\n${data}` }] }) });
+    const r = await fetch(AI_URL, { method: 'POST', signal: AbortSignal.timeout(50000), headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` }, body: JSON.stringify({ model: AI_MODEL, temperature: 0.9, max_tokens: 3000, thinking: { type: 'disabled' }, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: `${ask}\n${data}` }] }) });
     if (!r.ok) { console.error('ai', r.status); return no(502, 'ai'); }
     const list = JSON.parse((await r.json()).choices[0].message.content).ideas;
     const ideas = list.map(x => ({ format: FORMATS.includes(x.format) ? x.format : 'answer', topic: clean(x.topic, 70), hook: clean(x.hook, 90), body: (x.lines || []).slice(0, 6).map(l => clean(l, 140)).filter(Boolean).join('\n'), cta: clean(x.cta, 90) })).filter(x => x.topic && x.body).slice(0, text ? 1 : 4);
