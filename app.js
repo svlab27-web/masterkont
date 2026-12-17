@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612170958';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612170958';
-import { listen } from './voice.js?v=2612170958';
-import { NICHES, IDEAS } from './ideas.js?v=2612170958';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612171017';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612171017';
+import { listen } from './voice.js?v=2612171017';
+import { NICHES, IDEAS } from './ideas.js?v=2612171017';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
