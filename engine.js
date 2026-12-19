@@ -1,5 +1,5 @@
 // Монтаж: раскладка сцен по времени, рисование кадра, проигрывание и запись готового видео.
-import { fxBuffer, musicBuffer } from './sound.js?v=2612192118';
+import { fxBuffer, musicBuffer } from './sound.js?v=2612192154';
 export const W = 1080, H = 1920;
 const HEAD = 'Unbounded', BODY = 'Onest';
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -233,7 +233,7 @@ export class Player {
     this.seek(this.t);
     (async () => { for (const [v, at] of fresh) { if (this.playing || !v.src) continue; await wake(v); if (!this.playing && ver === this.ver) { v.currentTime = at; this.seek(this.t); } } })();
   }
-  draw() { if (this.tl?.total) drawFrame(this.ctx, this.tl, this.t, this.look, this.vids); }
+  draw() { if (this.tl?.total) { drawFrame(this.ctx, this.tl, this.t, this.look, this.vids); this.afterDraw?.(); } }
   shotAt(t) { return this.tl.shots.findLast(s => s.start <= t + 1e-4) || this.tl.shots[0]; }
   seek(t) {
     if (!this.tl?.total) return;
@@ -302,9 +302,17 @@ export class Player {
     if (!window.MediaRecorder) return null;
     return ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.4D0028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || null;
   }
-  async record() {
+  // scale < 1: запись в уменьшенном кадре. Safari и Telegram на айфоне и маке не слушают настройку сжатия,
+  // и размер файла зависит только от размера кадра: 720×1280 весит примерно вдвое меньше, чем 1080×1920.
+  async record({ scale = 1 } = {}) {
     const type = Player.mime(); if (!type) throw new Error('no-recorder');
-    const vs = this.cv.captureStream(30); let mr; const parts = [];
+    let src = this.cv;
+    if (scale < 1) {
+      src = document.createElement('canvas'); src.width = Math.round(W * scale / 2) * 2; src.height = Math.round(H * scale / 2) * 2;
+      const sx = src.getContext('2d'); sx.imageSmoothingQuality = 'high';
+      this.afterDraw = () => sx.drawImage(this.cv, 0, 0, src.width, src.height); this.afterDraw();
+    }
+    const vs = src.captureStream(30); let mr; const parts = [];
     const onHide = () => { if (document.hidden) { this._hidden = true; this.stop(); } }; this._hidden = false;
     document.addEventListener('visibilitychange', onHide);
     this.onReady = dest => {
@@ -317,7 +325,7 @@ export class Player {
       if (mr && mr.state !== 'inactive') await new Promise(r => { mr.onstop = r; mr.stop(); });
       if (!ok) throw new Error(this._hidden ? 'hidden' : 'cancel');
       const mp4 = type.startsWith('video/mp4');
-      return { blob: new Blob(parts, { type: mp4 ? 'video/mp4' : 'video/webm' }), mp4 };
-    } finally { this.onReady = null; document.removeEventListener('visibilitychange', onHide); vs.getTracks().forEach(t => t.stop()); }
+      return { blob: new Blob(parts, { type: mp4 ? 'video/mp4' : 'video/webm' }), mp4, scale, w: src.width, h: src.height };
+    } finally { this.onReady = null; this.afterDraw = null; document.removeEventListener('visibilitychange', onHide); vs.getTracks().forEach(t => t.stop()); }
   }
 }

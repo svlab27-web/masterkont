@@ -2,7 +2,7 @@
 // а ещё ролик и слайды карусели «мне в чат»: внутри Telegram кнопки «Сохранить» не работают, из чата файл сохраняется.
 // Каждый запрос несёт данные запуска из Telegram (init): так сервер знает, что приложение открыл владелец из своего бота.
 import { handleUpload } from '@vercel/blob/client';
-import { tg, checkInit, readJSON, readFile, remove, postLink, ORIGIN, CHANNEL } from './_tg.js';
+import { tg, checkInit, readJSON, readFile, remove, postLink, ORIGIN, chanPath } from './_tg.js';
 
 const MB = 1024 * 1024, MAX = 50 * MB, PMAX = 10 * MB; // Telegram: видео от бота до 50 МБ, фото до 10 МБ
 const VIDEO = /^clips\/[\w-]{1,70}\.mp4$/, PHOTO = /^clips\/[\w-]{1,70}\.jpg$/;
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
   }
 
   const user = checkInit(b.init); if (!user) return no(401, 'auth');
-  if (b.act === 'state') { const ch = await readJSON(CHANNEL); return res.status(200).json({ channel: ch ? { title: ch.title } : null }); }
+  if (b.act === 'state') { const ch = await readJSON(chanPath(user.id)); return res.status(200).json({ channel: ch ? { title: ch.title } : null }); }
   if (b.act === 'draft') {
     if (!/^[\w-]{8,20}$/.test(String(b.d || ''))) return no(400, 'draft');
     return res.status(200).json({ idea: (await readJSON(`drafts/${b.d}.json`))?.idea || null });
@@ -76,7 +76,7 @@ async function publish(b, path, caption, user) {
   let f;
   try {
     if (caption.length > 1024) return no(400, 'caption');
-    const me = b.to === 'me', ch = me ? { id: user.id } : await readJSON(CHANNEL); if (!ch) return no(409, 'channel');
+    const me = b.to === 'me', ch = me ? { id: user.id } : await readJSON(chanPath(user.id)); if (!ch) return no(409, 'channel');
     f = await readFile(path); if (!f) return no(404, 'file');
     if (f.buf.length > MAX) return no(413, 'big', f.url);
     const fd = new FormData();
@@ -90,19 +90,24 @@ async function publish(b, path, caption, user) {
   } catch (e) { console.error('publish', e.name, e.code, e.message); return no(502, why(e), f?.url); }
 }
 
-// Слайды карусели в личный чат альбомом (до 10 штук), потом подпись отдельным сообщением.
+// Слайды карусели альбомом (до 10 штук): b.to === 'channel' в канал с подписью под альбомом,
+// иначе в личный чат, а подпись отдельным сообщением, чтобы её было удобно скопировать.
 async function slides(paths, b, user) {
   const got = {}, fail = (c, error) => ({ c, body: { error }, got });
   try {
+    const toCh = b.to === 'channel', ch = toCh ? await readJSON(chanPath(user.id)) : { id: user.id }; if (!ch) return fail(409, 'channel');
+    const caption = toCh ? String(b.caption ?? '').trim() : ''; if (caption.length > 1024) return fail(400, 'caption');
     for (const p of paths) { const f = await readFile(p); if (!f) return fail(404, 'file'); got[p] = f; if (f.buf.length > PMAX) return fail(413, 'big'); }
     const fd = new FormData(), img = (p, i) => [new Blob([got[p].buf], { type: 'image/jpeg' }), `slide-${i + 1}.jpg`];
-    fd.set('chat_id', String(user.id));
-    if (paths.length === 1) { fd.set('photo', ...img(paths[0], 0)); await tg('sendPhoto', fd, { form: true, timeout: 55000 }); }
+    fd.set('chat_id', String(ch.id));
+    let m;
+    if (paths.length === 1) { fd.set('photo', ...img(paths[0], 0)); if (caption) fd.set('caption', caption); m = await tg('sendPhoto', fd, { form: true, timeout: 55000 }); }
     else {
-      fd.set('media', JSON.stringify(paths.map((_, i) => ({ type: 'photo', media: `attach://s${i}` }))));
+      fd.set('media', JSON.stringify(paths.map((_, i) => ({ type: 'photo', media: `attach://s${i}`, ...(i === 0 && caption ? { caption } : {}) }))));
       paths.forEach((p, i) => fd.set(`s${i}`, ...img(p, i)));
-      await tg('sendMediaGroup', fd, { form: true, timeout: 55000 });
+      m = await tg('sendMediaGroup', fd, { form: true, timeout: 55000 });
     }
+    if (toCh) return { c: 200, body: { ok: true, link: postLink(ch, (Array.isArray(m) ? m[0] : m)?.message_id), title: ch.title }, got };
     await note(user.id, b.text);
     return { c: 200, body: { ok: true }, got };
   } catch (e) { console.error('slides', e.name, e.code, e.message); return fail(502, why(e)); }

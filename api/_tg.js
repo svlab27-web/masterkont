@@ -50,5 +50,11 @@ export async function remove(pathOrUrl) {
 }
 
 // Канал, куда бот публикует: {id, title, username}. Запоминается, когда владелец делает бота администратором.
-export const CHANNEL = 'state/channel.json';
+export const chanPath = id => `channels/${id}.json`; // у каждого человека свой канал
+// Кто из людей публикует в этот канал: нужно, когда бота убрали из канала. Людей немного, поэтому просто перебираем.
+export async function channelUsers(chatId) {
+  const B = await blob(), out = [];
+  for (const x of (await B.list({ prefix: 'channels/' })).blobs) { const c = await readJSON(x.pathname); if (c?.id === chatId) out.push(x.pathname.slice(9, -5)); }
+  return out;
+}
 export const postLink = (ch, mid) => ch.username ? `https://t.me/${ch.username}/${mid}` : `https://t.me/c/${String(ch.id).replace(/^-100/, '')}/${mid}`;

@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612192118';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612192118';
-import { listen } from './voice.js?v=2612192118';
-import { NICHES, IDEAS } from './ideas.js?v=2612192118';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612192154';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612192154';
+import { listen } from './voice.js?v=2612192154';
+import { NICHES, IDEAS } from './ideas.js?v=2612192154';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -168,9 +168,9 @@ const V = {
   carousel() {
     const sc = S.scenes.filter(s => s.text.trim());
     app.innerHTML = `<p>${sc.length} ${plural(sc.length, 'слайд', 'слайда', 'слайдов')} по тексту черновика. Листай вбок.</p><div class="slides">${sc.map(() => `<canvas width="1080" height="1350"></canvas>`).join('')}</div>
-    <h2>Вид текста</h2>${sel(STYLES, S.style, 'style')}<h2>Цвет бренда</h2>${colors()}<button class="btn alt wide" data-act="go" data-v="text">Изменить текст</button>${media.length ? '' : '<button class="btn alt wide" data-act="go" data-v="media">Добавить фото на слайды</button>'}<div id="mebox"></div>`;
+    <h2>Вид текста</h2>${sel(STYLES, S.style, 'style')}<h2>Цвет бренда</h2>${colors()}<button class="btn alt wide" data-act="go" data-v="text">Изменить текст</button>${media.length ? '' : '<button class="btn alt wide" data-act="go" data-v="media">Добавить фото на слайды</button>'}${INIT() ? '<p class="mut" style="margin-top:12px">В канал карусель уйдёт альбомом. Подпись возьмётся из поля Telegram на шаге «Публикация».</p>' : ''}<div id="mebox"></div>`;
     app.querySelectorAll('.slides canvas').forEach((c, i) => drawSlide(c.getContext('2d'), sc[i], i, sc.length, S, sc[i].role === 'cta' || !media.length ? null : media[i % media.length]));
-    foot(INIT() ? `<button class="btn" data-act="slidesme">Прислать слайды мне в чат</button>` : `<button class="btn" data-act="slides">Сохранить слайды</button>`);
+    if (INIT()) { carFoot(); if (chan === undefined) checkChan(); } else foot(`<button class="btn" data-act="slides">Сохранить слайды</button>`);
   },
 };
 const STYLES = [['big', 'Крупно'], ['card', 'Плашка'], ['sub', 'Субтитры']];
@@ -216,22 +216,33 @@ function go(s) {
 $('#back').onclick = () => { if (screen === 'ideas') return go('idea'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
-async function render() {
+// Safari и Telegram на айфоне и маке (движок WebKit) не слушают настройку сжатия: ролик 35 с в 1080×1920 весит около 67 МБ,
+// а Telegram принимает от бота до 50 МБ. Поэтому внутри Telegram на WebKit пишем в 720×1280. Chrome сжатие слушает.
+const UA = navigator.userAgent, WEBKIT = /AppleWebKit/.test(UA) && !/Chrome\/|Edg\/|Firefox\//.test(UA);
+const baseScale = () => (INIT() && WEBKIT ? 2 / 3 : 1);
+async function render(v) {
   if (busy) return;
+  const scale = +v > 0 && +v <= 1 ? +v : baseScale();
   if (!Player.mime()) return toast('Этот браузер не умеет записывать видео. Открой в Safari или Chrome.');
   busy = true; player.stop(); $('.tabs').hidden = true; $('.seek').hidden = true; $('.pl').hidden = true;
   $('#opt').innerHTML = `<div class="prog"><i></i></div><p id="pt">Собираю ролик…</p><p class="mut">Не закрывай и не сворачивай экран: сборка идёт столько же, сколько длится ролик.</p>`;
   foot(`<button class="btn alt" data-act="cancel">Остановить</button>`);
   player.onTime = (t, all) => { const b = $('.prog i'); if (b) { b.style.width = t / all * 100 + '%'; $('#pt').textContent = `Собираю ролик: осталось ${Math.max(0, Math.ceil(all - t))} с`; } };
   let err; try {
-    const sec = player.tl.total, r = await player.record(), ext = r.mp4 ? 'mp4' : 'webm';
+    const sec = player.tl.total, r = await player.record({ scale }), ext = r.mp4 ? 'mp4' : 'webm';
     if (result?.url) URL.revokeObjectURL(result.url);
     result = { ...r, sec, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) };
   } catch (e) { err = e; }
   busy = false;
   if (err) { go('edit'); toast(err.message === 'hidden' ? 'Экран был свёрнут, сборка остановилась. Запусти ещё раз.' : err.message === 'cancel' ? 'Сборка остановлена.' : 'Не получилось собрать видео. Попробуй ещё раз.'); if (!['hidden', 'cancel'].includes(err.message)) console.error(err); }
-  else go('ok');
+  else go(+v > 0 ? 'publish' : 'ok');
 }
+// Ролик тяжелее 50 МБ: пересобрать в кадре поменьше (720×1280, потом 540×960) и вернуться к публикации.
+const lighterScale = () => ((result?.scale ?? 1) > 2 / 3 ? 2 / 3 : 0.5);
+const bigNote = () => { const mb = (result.blob.size / MB).toFixed(0), sec = Math.ceil(result.sec || 35);
+  return (result.scale ?? 1) > 0.5 ? `<div class="note warn">Ролик весит ${mb} МБ, а Telegram принимает до 50 МБ. Могу собрать его легче, займёт около ${sec} секунд.</div><button class="btn wide" data-act="lighter">Сделать ролик легче</button>`
+    : `<div class="note warn">Ролик весит ${mb} МБ, а Telegram принимает до 50 МБ. Выбери в монтаже длину покороче.</div>`; };
+function lighter() { if (busy || !result) return; const sc = lighterScale(); go('edit'); setTimeout(() => render(String(sc)), 400); }
 const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 
 /* ---------- публикация в канал Telegram ---------- */
@@ -248,12 +259,19 @@ function pubBox(err) {
   if (!INIT()) return `<div class="note">Публикация в канал работает, когда Мастерконт открыт из бота в Telegram.</div>`;
   if (result?.posted) return `<div class="note">Ролик вышел в канале «${esc(result.posted.title)}».</div><button class="btn alt wide" data-act="openpost">Открыть пост</button>`;
   if (chan === undefined) return `<p class="mut">Проверяю, подключён ли канал…</p>`;
-  if (!chan) return `<div class="note">Канал ещё не подключён. Сделай бота администратором своего канала с правом публиковать сообщения, потом нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
-  const why = !result.mp4 ? 'Telegram принимает ролик только в MP4, а этот браузер записал WebM.' : result.blob.size > 50 * MB ? `Ролик весит ${(result.blob.size / MB).toFixed(0)} МБ, а Telegram принимает до 50 МБ. Сохрани видео и отправь его в канал вручную.` : '';
+  if (!chan) return `<div class="note">Канал ещё не подключён. Сделай бота администратором своего канала с правом публиковать сообщения или перешли боту любой пост из канала. Потом нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
+  const why = !result.mp4 ? 'Telegram принимает ролик только в MP4, а этот браузер записал WebM.' : '';
+  if (!why && result.blob.size > 50 * MB) return `${err ? `<p class="note warn">${err}</p>` : ''}${bigNote()}`;
   return `${err ? `<p class="note warn">${err}</p>` : ''}${why ? `<div class="note warn">${why}</div>` : `<button class="btn wide" data-act="post">Опубликовать в канал «${esc(chan.title)}»</button><p class="mut" style="margin-top:8px">Подпись возьмётся из поля Telegram ниже.</p>`}`;
 }
 const repub = err => { const b = $('#tgpub'); if (b && screen === 'publish') b.innerHTML = pubBox(err); };
-async function checkChan() { const d = await mini({ act: 'state' }); chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (d.error === 'net') return repub(POST_ERR.net); repub(d.error === 'auth' ? POST_ERR.auth : ''); }
+async function checkChan() {
+  let d; try { d = await mini({ act: 'state' }); } catch { d = { error: 'net' }; }
+  chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (screen === 'carousel') carFoot();
+  if (d.error === 'net') return repub(POST_ERR.net); repub(d.error === 'auth' ? POST_ERR.auth : '');
+}
+// Внизу карусели внутри Telegram: «В канал», если канал подключён, и «Мне в чат».
+const carFoot = () => foot(chan ? `<button class="btn alt" data-act="slidesme">Мне в чат</button><button class="btn" data-act="slideschan">В канал</button>` : `<button class="btn" data-act="slidesme">Прислать слайды мне в чат</button>`);
 async function post() {
   if (busy || !result || !chan) return;
   const cap = (S.caps?.tg || '').trim(); if (cap.length > 1024) return toast(POST_ERR.caption);
@@ -272,7 +290,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612192118');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612192154');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -287,7 +305,7 @@ const meDone = what => meBox(`<div class="note">${what} в чате с бото�
 async function tome() {
   if (busy || !result) return;
   if (!result.mp4) return meBox(`<p class="note warn">Telegram принимает ролик только в MP4, а этот браузер записал WebM.</p>`);
-  if (result.blob.size > 50 * MB) return meBox(`<p class="note warn">Ролик весит ${(result.blob.size / MB).toFixed(0)} МБ, а Telegram принимает до 50 МБ. Выбери в монтаже длину покороче.</p>`);
+  if (result.blob.size > 50 * MB) return meBox(bigNote());
   busy = true; meProg('Загружаю ролик…'); let err = '';
   try {
     const up = await upTo('clips/reels.mp4', result.file, 'video/mp4', meBar);
@@ -297,21 +315,33 @@ async function tome() {
   } catch (e) { err = ME_ERR[e.why] || 'Не получилось отправить. Попробуй ещё раз.'; }
   busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Ролик'); toast('Ролик в чате с ботом');
 }
-async function slidesme() {
-  const cs = [...app.querySelectorAll('.slides canvas')].slice(0, 10); if (busy || !cs.length) return; // в альбоме Telegram до 10 фото
-  busy = true; meProg('Готовлю слайды…'); $('#mebox').scrollIntoView({ behavior: 'smooth', block: 'center' }); let err = '';
-  try {
-    const fs = await Promise.all(cs.map(c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)))), paths = [];
-    for (const [i, f] of fs.entries()) {
-      $('#mp') && ($('#mp').textContent = `Загружаю слайд ${i + 1} из ${fs.length}…`);
-      paths.push((await upTo(`clips/slide-${i + 1}.jpg`, f, 'image/jpeg', p => meBar(((i + p / 100) / fs.length) * 100))).pathname);
-    }
-    $('#mp') && ($('#mp').textContent = 'Отправляю в чат…');
-    const d = await mini({ act: 'slides', paths, text: meText() });
-    if (d.error) throw Object.assign(new Error(d.error), { why: d.error });
-  } catch (e) { err = ME_ERR[e.why] || 'Не получилось отправить. Попробуй ещё раз.'; }
-  busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Слайды'); toast('Слайды в чате с ботом');
+// Слайды карусели (до 10, столько берёт альбом Telegram) уходят в хранилище, возвращаются их пути.
+async function upSlides() {
+  const cs = [...app.querySelectorAll('.slides canvas')].slice(0, 10), paths = [];
+  const fs = await Promise.all(cs.map(c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.92))));
+  for (const [i, f] of fs.entries()) {
+    $('#mp') && ($('#mp').textContent = `Загружаю слайд ${i + 1} из ${fs.length}…`);
+    paths.push((await upTo(`clips/slide-${i + 1}.jpg`, f, 'image/jpeg', p => meBar(((i + p / 100) / fs.length) * 100))).pathname);
+  }
+  return paths;
 }
+let lastLink = '';
+async function sendSlides(toChan) {
+  if (busy || !app.querySelector('.slides canvas')) return;
+  if (!S.caps) makeCaps(); const cap = (S.caps.tg || '').trim();
+  if (toChan && cap.length > 1024) return toast(POST_ERR.caption);
+  busy = true; meProg('Готовлю слайды…'); $('#mebox').scrollIntoView({ behavior: 'smooth', block: 'center' }); let err = '', d;
+  try {
+    const paths = await upSlides();
+    $('#mp') && ($('#mp').textContent = toChan ? 'Публикую в канал…' : 'Отправляю в чат…');
+    d = await mini(toChan ? { act: 'slides', to: 'channel', paths, caption: cap } : { act: 'slides', paths, text: meText() });
+    if (d.error) { if (d.error === 'channel') { chan = null; carFoot(); } throw Object.assign(new Error(d.error), { why: d.error }); }
+  } catch (e) { err = (toChan ? POST_ERR : ME_ERR)[e.why] || (toChan ? 'Не получилось опубликовать. Попробуй ещё раз.' : 'Не получилось отправить. Попробуй ещё раз.'); }
+  busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`);
+  if (!toChan) { meDone('Слайды'); return toast('Слайды в чате с ботом'); }
+  lastLink = d.link || ''; meBox(`<div class="note">Карусель вышла в канале «${esc(d.title || chan?.title || '')}».</div>${lastLink ? '<button class="btn alt wide" data-act="openlink">Открыть пост</button>' : ''}`); toast('Карусель опубликована');
+}
+const slidesme = () => sendSlides(false), slideschan = () => sendSlides(true);
 
 /* ---------- идеи ---------- */
 async function useIdea(x, ask = true) {
@@ -403,7 +433,7 @@ const A = {
   render, cancel: () => player.stop(), showfix() { $('#fix').hidden = false; $('#fix').scrollIntoView({ behavior: 'smooth' }); }, fix(v) { tab = v; go('edit'); },
   async share() { try { await navigator.share({ files: [result.file] }); } catch (e) { if (e.name !== 'AbortError') toast('Телефон не дал отправить. Нажми «Сохранить видео».'); } },
   dl: () => dl(result.blob, result.file.name),
-  post, tome, slidesme, closeapp() { try { TG().close(); } catch {} }, chan() { chan = undefined; repub(); checkChan(); },
+  post, tome, lighter, slidesme, slideschan, openlink() { if (lastLink) try { TG().openTelegramLink(lastLink); } catch { open(lastLink, '_blank'); } }, closeapp() { try { TG().close(); } catch {} }, chan() { chan = undefined; repub(); checkChan(); },
   openpost() { const l = result?.posted?.link; if (!l) return; try { TG().openTelegramLink(l); } catch { open(l, '_blank'); } },
   async copy(v) { try { await navigator.clipboard.writeText(S.caps[v]); toast('Подпись скопирована'); } catch { const t = app.querySelector(`[data-cap="${v}"]`); t.focus(); t.select(); toast('Подпись выделена. Теперь скопируй её обычным способом.'); } },
   async slides() {
