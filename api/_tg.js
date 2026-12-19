@@ -1,0 +1,47 @@
+// Общая часть бота и публикации: запросы к Telegram, проверка, что приложение открыто из бота владельцем, и хранилище.
+// Переменные окружения: BOT_TOKEN (ключ бота), BOT_SECRET (секретное слово для адреса бота),
+// MK_TG_USERS (номера владельцев в Telegram через запятую), BLOB_READ_WRITE_TOKEN (хранилище, Vercel ставит сам).
+import crypto from 'node:crypto';
+
+export const ORIGIN = 'https://svlab27-web.github.io', PAGES = `${ORIGIN}/masterkont/`;
+export const owners = () => (process.env.MK_TG_USERS || '').split(',').map(s => s.trim()).filter(Boolean);
+export const isOwner = id => owners().includes(String(id));
+export const esc = s => String(s ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+
+// Запрос к Telegram. Ошибка несёт описание Telegram (description) и код (code).
+export async function tg(method, body, { form = false, timeout = 20000 } = {}) {
+  const base = process.env.TG_API || 'https://api.telegram.org';
+  const r = await fetch(`${base}/bot${process.env.BOT_TOKEN}/${method}`, form ? { method: 'POST', body, signal: AbortSignal.timeout(timeout) } : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeout) });
+  const d = await r.json().catch(() => ({ ok: false, description: `http ${r.status}`, error_code: r.status }));
+  if (!d.ok) throw Object.assign(new Error(d.description || 'telegram'), { code: d.error_code });
+  return d.result;
+}
+
+// Данные запуска мини-приложения (Telegram.WebApp.initData): подпись ключом бота, свежесть, владелец.
+// Возвращает пользователя Telegram или null.
+export function checkInit(initData, maxAge = 86400) {
+  const token = process.env.BOT_TOKEN; if (!token || typeof initData !== 'string' || !initData) return null;
+  const p = new URLSearchParams(initData), hash = p.get('hash'); if (!hash) return null;
+  p.delete('hash');
+  const check = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const key = crypto.createHmac('sha256', 'WebAppData').update(token).digest();
+  const calc = Buffer.from(crypto.createHmac('sha256', key).update(check).digest('hex')), got = Buffer.from(hash);
+  if (calc.length !== got.length || !crypto.timingSafeEqual(calc, got)) return null;
+  if (!(Date.now() / 1000 - Number(p.get('auth_date')) < maxAge)) return null;
+  let user = null; try { user = JSON.parse(p.get('user')); } catch {}
+  return user?.id && isOwner(user.id) ? user : null;
+}
+
+// Хранилище Vercel Blob, закрытое. Для проверок без сети можно подставить своё через globalThis.__mkBlob.
+const blob = () => globalThis.__mkBlob || import('@vercel/blob');
+export async function readJSON(path) {
+  try { const r = await (await blob()).get(path, { access: 'private', useCache: false }); return r?.stream ? JSON.parse(await new Response(r.stream).text()) : null; }
+  catch (e) { if (!/not.?found/i.test(e.message)) console.error('blob read', e.name, e.message); return null; }
+}
+export const writeJSON = async (path, data, ttlDays) => (await blob()).put(path, JSON.stringify(data), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true, ...(ttlDays ? { ttlDays } : {}) });
+export async function readFile(path) { const r = await (await blob()).get(path, { access: 'private', useCache: false }); return r?.stream ? { buf: Buffer.from(await new Response(r.stream).arrayBuffer()), type: r.blob.contentType } : null; }
+export async function remove(path) { try { await (await blob()).del(path); } catch (e) { console.error('blob del', e.name, e.message); } }
+
+// Канал, куда бот публикует: {id, title, username}. Запоминается, когда владелец делает бота администратором.
+export const CHANNEL = 'state/channel.json';
+export const postLink = (ch, mid) => ch.username ? `https://t.me/${ch.username}/${mid}` : `https://t.me/c/${String(ch.id).replace(/^-100/, '')}/${mid}`;

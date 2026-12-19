@@ -1,12 +1,15 @@
-import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612171017';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612171017';
-import { listen } from './voice.js?v=2612171017';
-import { NICHES, IDEAS } from './ideas.js?v=2612171017';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612192039';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612192039';
+import { listen } from './voice.js?v=2612192039';
+import { NICHES, IDEAS } from './ideas.js?v=2612192039';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const plural = (n, a, b, c) => n % 10 === 1 && n % 100 !== 11 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c;
 const KEY = 'masterkont1', AI = document.querySelector('meta[name="mk-ai"]')?.content || ''; // адрес ИИ-помощника, пусто: ещё не подключён
+const API = AI ? new URL(AI).origin : '', TG = () => window.Telegram?.WebApp, INIT = () => TG()?.initData || ''; // INIT не пустой, только если Мастерконт открыт из бота
+const sure = t => INIT() && TG().showConfirm ? new Promise(r => TG().showConfirm(t, r)) : Promise.resolve(confirm(t)); // в Telegram обычное окно подтверждения может не появиться
+const mini = async body => { const r = await fetch(API + '/api/mini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, init: INIT() }) }); const d = await r.json().catch(() => ({ error: 'net' })); return r.ok ? d : { error: d.error || 'net' }; };
 const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [] };
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -155,11 +158,11 @@ const V = {
   publish() {
     if (!S.caps) makeCaps();
     const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['tg', 'Telegram', 1024]], can = result && navigator.canShare?.({ files: [result.file] });
-    app.innerHTML = `<h2>Готовый ролик</h2>${can ? '<button class="btn wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>' : ''}
+    app.innerHTML = `<h2>Готовый ролик</h2><div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
     <button class="btn alt wide" data-act="dl">Сохранить видео</button>
     <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea><button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
-    <div class="note"><b>Автопостинг ещё не подключён.</b> Когда подключим твои аккаунты, утверждённый ролик будет уходить в Instagram, TikTok и Telegram сам.</div>`;
-    app.querySelectorAll('[data-cap]').forEach(count);
+    <div class="note">Публикацию в Instagram и TikTok подключим следующим шагом. Пока ролик для них можно сохранить или отправить через меню телефона.</div>`;
+    app.querySelectorAll('[data-cap]').forEach(count); if (INIT() && chan === undefined) checkChan();
     foot(`<button class="btn alt" data-act="go" data-v="carousel">Сделать карусель</button><button class="btn" data-act="go" data-v="home">Готово</button>`);
   },
   carousel() {
@@ -231,9 +234,48 @@ async function render() {
 }
 const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 
+/* ---------- публикация в канал Telegram ---------- */
+let chan; // undefined: ещё не спрашивали; null: канал не подключён; {title}: подключён
+const MB = 1048576, POST_ERR = {
+  auth: 'Telegram не подтвердил, что это ты. Закрой Мастерконт и открой его снова из бота.',
+  channel: 'Канал не подключён. Сделай бота администратором канала с правом публиковать сообщения.',
+  rights: 'У бота нет права публиковать в этом канале. Проверь, что он администратор с правом публиковать сообщения.',
+  big: 'Ролик слишком большой для Telegram: нужно до 50 МБ.', caption: 'Подпись для Telegram длиннее 1024 знаков. Сократи её.',
+  timeout: 'Telegram долго не отвечал. Загляни в канал: если ролика там нет, нажми «Опубликовать» ещё раз.',
+  upload: 'Ролик не загрузился. Проверь интернет и попробуй ещё раз.', net: 'Нет связи с сервером. Проверь интернет и попробуй ещё раз.',
+};
+function pubBox(err) {
+  if (!INIT()) return `<div class="note">Публикация в канал работает, когда Мастерконт открыт из бота в Telegram.</div>`;
+  if (result?.posted) return `<div class="note">Ролик вышел в канале «${esc(result.posted.title)}».</div><button class="btn alt wide" data-act="openpost">Открыть пост</button>`;
+  if (chan === undefined) return `<p class="mut">Проверяю, подключён ли канал…</p>`;
+  if (!chan) return `<div class="note">Канал ещё не подключён. Сделай бота администратором своего канала с правом публиковать сообщения, потом нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
+  const why = !result.mp4 ? 'Telegram принимает ролик только в MP4, а этот браузер записал WebM.' : result.blob.size > 50 * MB ? `Ролик весит ${(result.blob.size / MB).toFixed(0)} МБ, а Telegram принимает до 50 МБ. Сохрани видео и отправь его в канал вручную.` : '';
+  return `${err ? `<p class="note warn">${err}</p>` : ''}${why ? `<div class="note warn">${why}</div>` : `<button class="btn wide" data-act="post">Опубликовать в канал «${esc(chan.title)}»</button><p class="mut" style="margin-top:8px">Подпись возьмётся из поля Telegram ниже.</p>`}`;
+}
+const repub = err => { const b = $('#tgpub'); if (b && screen === 'publish') b.innerHTML = pubBox(err); };
+async function checkChan() { const d = await mini({ act: 'state' }); chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (d.error === 'net') return repub(POST_ERR.net); repub(d.error === 'auth' ? POST_ERR.auth : ''); }
+async function post() {
+  if (busy || !result || !chan) return;
+  const cap = (S.caps?.tg || '').trim(); if (cap.length > 1024) return toast(POST_ERR.caption);
+  busy = true; const box = $('#tgpub'), res = result;
+  box.innerHTML = `<div class="prog"><i></i></div><p id="pp">Загружаю ролик…</p><p class="mut">Не закрывай Мастерконт, пока ролик не выйдет.</p>`;
+  let err = '';
+  try {
+    const { upload } = await import('./vendor/blob-upload.js?v=2612192039');
+    let up; try {
+      up = await upload('clips/reels.mp4', res.file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: res.blob.size > 10 * MB, contentType: 'video/mp4', onUploadProgress: p => { const i = $('.prog i'); if (i) i.style.width = p.percentage + '%'; } });
+    } catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
+    $('#pp') && ($('#pp').textContent = 'Публикую в канал…');
+    const d = await mini({ act: 'publish', pathname: up.pathname, caption: cap, sec: res.sec });
+    if (d.error) { if (['channel', 'rights'].includes(d.error)) chan = d.error === 'channel' ? null : chan; throw Object.assign(new Error(d.error), { why: d.error }); }
+    res.posted = d;
+  } catch (e) { err = POST_ERR[e.why] || 'Не получилось опубликовать. Попробуй ещё раз.'; }
+  busy = false; repub(err); if (!err) toast('Ролик опубликован');
+}
+
 /* ---------- идеи ---------- */
-function useIdea(x) {
-  if (S.body.trim() && S.body.trim() !== x.body && !confirm('Заменить текст, который уже записан?')) return;
+async function useIdea(x, ask = true) {
+  if (ask && S.body.trim() && S.body.trim() !== x.body && !(await sure('Заменить текст, который уже записан?'))) return;
   Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : 'Готово. Поменяй текст под себя.');
 }
@@ -241,7 +283,7 @@ const AI_ERR = { limit: 'Сейчас слишком много запросов
 let asking = false;
 async function ask(body, wait) {
   if (asking) return null; asking = true; const box = $('#aiBox'); box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
-  let d; try { const r = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mk-code': encodeURIComponent(S.code) }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
+  let d; try { const r = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
   asking = false; box.innerHTML = ''; if (d.ideas) return d.ideas;
   box.innerHTML = d.error === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>` : `<p class="note warn">${AI_ERR[d.error] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
   return null;
@@ -297,7 +339,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && ear
 
 const A = {
   go, play: () => player.playing ? player.stop() : player.play(),
-  start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!confirm('Начать новый ролик? Текст черновика удалится, твой стиль останется.')) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
+  async start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
   niche(v) { S.niche = v; save(); const y = scrollY; V.ideas(); scrollTo(0, y); },
   take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
   async invent() { if (!S.blog.trim()) return toast('Напиши, о чём твой блог'); const r = await ask({ mode: 'ideas', niche: S.blog, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
@@ -321,6 +363,8 @@ const A = {
   render, cancel: () => player.stop(), showfix() { $('#fix').hidden = false; $('#fix').scrollIntoView({ behavior: 'smooth' }); }, fix(v) { tab = v; go('edit'); },
   async share() { try { await navigator.share({ files: [result.file] }); } catch (e) { if (e.name !== 'AbortError') toast('Телефон не дал отправить. Нажми «Сохранить видео».'); } },
   dl: () => dl(result.blob, result.file.name),
+  post, chan() { chan = undefined; repub(); checkChan(); },
+  openpost() { const l = result?.posted?.link; if (!l) return; try { TG().openTelegramLink(l); } catch { open(l, '_blank'); } },
   async copy(v) { try { await navigator.clipboard.writeText(S.caps[v]); toast('Подпись скопирована'); } catch { const t = app.querySelector(`[data-cap="${v}"]`); t.focus(); t.select(); toast('Подпись выделена. Теперь скопируй её обычным способом.'); } },
   async slides() {
     const cs = [...app.querySelectorAll('.slides canvas')], fs = await Promise.all(cs.map((c, i) => new Promise(r => c.toBlob(b => r(new File([b], `slide-${i + 1}.png`, { type: 'image/png' })), 'image/png'))));
@@ -340,6 +384,12 @@ document.addEventListener('input', e => {
   if (t.dataset.sc) { const s = S.scenes[t.dataset.sc], was = words(s.text), marked = s.hl.map(i => was[i]); s.text = t.value; const now = words(s.text); s.hl = now.length === was.length ? s.hl : now.map((w, i) => marked.includes(w) ? i : -1).filter(i => i >= 0); S.caps = null; touch(); $('#ws' + t.dataset.sc).innerHTML = chips(t.dataset.sc); lenNote(); }
   if (t.dataset.cap) { S.caps[t.dataset.cap] = t.value; save(); count(t); }
 });
-addEventListener('load', () => { const tg = window.Telegram?.WebApp; if (tg?.initData !== undefined) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); } catch {} } });
+addEventListener('load', async () => {
+  const tg = TG(); if (tg?.initData !== undefined) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); } catch {} }
+  const id = new URLSearchParams(location.search).get('d'); // черновик, который бот прислал кнопкой «Открыть в Мастерконте»
+  if (!id || !INIT() || sessionStorage.getItem('mkd') === id) return;
+  sessionStorage.setItem('mkd', id); const d = await mini({ act: 'draft', d: id });
+  if (d.idea) { Object.assign(S, { scenes: [], caps: null }); touch(); useIdea(d.idea, false); } else toast(d.error === 'auth' ? POST_ERR.auth : 'Черновик из бота не нашёлся. Напиши идею боту ещё раз.');
+});
 go('home'); loadFonts().then(() => { if (screen === 'edit') player?.draw(); if (screen === 'carousel') V.carousel(); });
 window.__mk = { get S() { return S; }, get media() { return media; }, get player() { return player; }, get result() { return result; }, go };
