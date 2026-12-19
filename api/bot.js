@@ -6,8 +6,9 @@ import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, CHANNEL }
 
 const NAMES = { steps: 'Пошагово', errors: 'Ошибки', myth: 'Миф и правда', story: 'Моя история', answer: 'Ответ на вопрос', before: 'Было и стало' };
 const HOUR = 30, hits = [];
-let me = null; // имя бота, чтобы подсказать, кого добавить в канал
-const botName = async () => (me ||= (await tg('getMe', {})).username);
+let me = null; // сам бот: имя подсказываем при подключении канала, номер нужен для проверки прав
+const botMe = async () => (me ||= await tg('getMe', {}));
+const botName = async () => (await botMe()).username;
 const say = (chat_id, text, keyboard) => tg('sendMessage', { chat_id, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}) });
 const OPEN = [[{ text: 'Открыть Мастерконт', web_app: { url: PAGES } }]];
 
@@ -19,7 +20,9 @@ async function howToChannel() {
 1. Открой свой канал и его настройки.
 2. «Администраторы» → «Добавить администратора».
 3. Найди меня${name} и оставь право публиковать сообщения.
-Когда добавишь, я напишу сюда.`;
+Когда добавишь, я напишу сюда.
+
+Если я уже администратор, а сообщения «Канал подключён» не было, перешли мне любой пост из канала.`;
 }
 
 async function welcome(chat) {
@@ -55,21 +58,41 @@ ${lines}
   [[{ text: 'Открыть в Мастерконте', web_app: { url: `${PAGES}?d=${id}` } }], [{ text: 'Другой вариант', callback_data: `again:${id}` }]]);
 }
 
+// Запомнить канал, куда публиковать, и сообщить владельцу.
+async function connect(ch, by) {
+  const saved = await readJSON(CHANNEL);
+  await writeJSON(CHANNEL, { id: ch.id, title: ch.title || 'канал', username: ch.username || null, by, at: new Date().toISOString() });
+  const was = saved && saved.id !== ch.id ? ` Раньше ролики уходили в «${esc(saved.title)}».` : '';
+  return say(by, `Канал «${esc(ch.title)}» подключён. Ролики из Мастерконта будут выходить в нём.${was}`, OPEN).catch(() => {});
+}
+const NO_POST = t => `Я администратор канала «${esc(t)}», но без права публиковать сообщения. Включи это право в настройках администраторов канала.`;
+
 // Бота сделали администратором канала или убрали оттуда.
 async function channelEvent(m) {
   if (m.chat?.type !== 'channel') return;
-  const st = m.new_chat_member?.status, ch = m.chat, saved = await readJSON(CHANNEL);
+  const st = m.new_chat_member?.status, ch = m.chat;
   if (st === 'administrator') {
     if (!isOwner(m.from?.id)) return console.log('канал добавил не владелец', m.from?.id);
-    if (m.new_chat_member.can_post_messages === false) return say(m.from.id, `Я администратор канала «${esc(ch.title)}», но без права публиковать сообщения. Включи это право в настройках администратора.`).catch(() => {});
-    await writeJSON(CHANNEL, { id: ch.id, title: ch.title || 'канал', username: ch.username || null, by: m.from.id, at: new Date().toISOString() });
-    const was = saved && saved.id !== ch.id ? ` Раньше ролики уходили в «${esc(saved.title)}».` : '';
-    return say(m.from.id, `Канал «${esc(ch.title)}» подключён. Ролики из Мастерконта будут выходить в нём.${was}`, OPEN).catch(() => {});
+    if (m.new_chat_member.can_post_messages === false) return say(m.from.id, NO_POST(ch.title)).catch(() => {});
+    return connect(ch, m.from.id);
   }
+  const saved = await readJSON(CHANNEL);
   if (saved?.id === ch.id) {
     await remove(CHANNEL);
     for (const id of new Set([saved.by, ...owners()].filter(Boolean).map(String))) await say(id, `Меня убрали из администраторов канала «${esc(saved.title)}». Публиковать в него больше не могу.`).catch(() => {});
   }
+}
+
+// Второй способ: владелец пересылает боту пост из канала. Нужен, если событие о назначении не дошло,
+// например бота сделали администратором до того, как его настроили.
+async function channelByForward(chat, from, ch) {
+  let bot = null, mine = false;
+  try { bot = await tg('getChatMember', { chat_id: ch.id, user_id: (await botMe()).id }); } catch (e) { console.log('канал по пересылке', e.message); }
+  if (bot?.status !== 'administrator') return say(chat, `Я пока не администратор канала «${esc(ch.title)}».\n\n${await howToChannel()}`);
+  if (bot.can_post_messages === false) return say(chat, NO_POST(ch.title));
+  try { mine = ['creator', 'administrator'].includes((await tg('getChatMember', { chat_id: ch.id, user_id: from })).status); } catch {}
+  if (!mine) return say(chat, `Ты не администратор канала «${esc(ch.title)}», поэтому подключить его нельзя.`);
+  return connect(ch, from);
 }
 
 async function message(msg) {
@@ -79,6 +102,8 @@ async function message(msg) {
   const text = (msg.text || '').trim();
   if (/^\/(start|help)\b/.test(text)) return welcome(chat);
   if (/^\/channel\b/.test(text)) return say(chat, await howToChannel());
+  const fwd = msg.forward_origin?.type === 'channel' ? msg.forward_origin.chat : msg.forward_from_chat?.type === 'channel' ? msg.forward_from_chat : null;
+  if (fwd) return channelByForward(chat, msg.from.id, fwd);
   if (msg.photo || msg.video || msg.document || msg.animation || msg.video_note) return say(chat, 'Фото и видео загружай в Мастерконте, там из них соберётся ролик. Сюда их отправлять не нужно: Telegram не отдаёт боту файлы больше 20 МБ.', OPEN);
   if (msg.voice || msg.audio) return say(chat, 'Голосовые пока не распознаю. Нажми микрофон на клавиатуре и надиктуй, тогда придёт текст.');
   if (text.length < 4 || text.startsWith('/')) return welcome(chat);
