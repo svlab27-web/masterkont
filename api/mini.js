@@ -46,20 +46,27 @@ export default async function handler(req, res) {
 
   const path = String(b.pathname || ''), caption = String(b.caption ?? '').trim();
   if (!CLIP.test(path)) return no(400, 'path');
+  // Сначала публикуем и удаляем ролик из хранилища, и только потом отвечаем:
+  // после ответа Vercel останавливает функцию, и удаление не успело бы пройти.
+  const out = await publish(b, path, caption);
+  await remove(out.url || path);
+  return res.status(out.c).json(out.body);
+}
+
+async function publish(b, path, caption) {
+  const no = (c, error, url) => ({ c, body: { error }, url });
   let f;
   try {
     if (caption.length > 1024) return no(400, 'caption');
     const ch = await readJSON(CHANNEL); if (!ch) return no(409, 'channel');
     f = await readFile(path); if (!f) return no(404, 'file');
-    console.log('publish', f.buf.length); // размер дошедшего ролика, для проверки
-    if (f.buf.length > MAX) return no(413, 'big');
+    if (f.buf.length > MAX) return no(413, 'big', f.url);
     const fd = new FormData();
     fd.set('chat_id', String(ch.id)); fd.set('video', new Blob([f.buf], { type: 'video/mp4' }), 'reels.mp4');
     if (caption) fd.set('caption', caption);
     fd.set('supports_streaming', 'true'); fd.set('width', '1080'); fd.set('height', '1920');
     if (+b.sec > 0) fd.set('duration', String(Math.round(+b.sec)));
     const m = await tg('sendVideo', fd, { form: true, timeout: 55000 });
-    return res.status(200).json({ ok: true, link: postLink(ch, m.message_id), title: ch.title });
-  } catch (e) { console.error('publish', e.name, e.code, e.message); return no(502, why(e)); }
-  finally { await remove(f?.url || path); }
+    return { c: 200, body: { ok: true, link: postLink(ch, m.message_id), title: ch.title }, url: f.url };
+  } catch (e) { console.error('publish', e.name, e.code, e.message); return no(502, why(e), f?.url); }
 }
