@@ -46,10 +46,11 @@ export default async function handler(req, res) {
 
   const path = String(b.pathname || ''), caption = String(b.caption ?? '').trim();
   if (!CLIP.test(path)) return no(400, 'path');
+  let f;
   try {
     if (caption.length > 1024) return no(400, 'caption');
     const ch = await readJSON(CHANNEL); if (!ch) return no(409, 'channel');
-    const f = await readFile(path); if (!f) return no(404, 'file');
+    f = await readFile(path); if (!f) return no(404, 'file');
     console.log('publish', f.buf.length); // размер дошедшего ролика, для проверки
     if (f.buf.length > MAX) return no(413, 'big');
     const fd = new FormData();
@@ -60,5 +61,5 @@ export default async function handler(req, res) {
     const m = await tg('sendVideo', fd, { form: true, timeout: 55000 });
     return res.status(200).json({ ok: true, link: postLink(ch, m.message_id), title: ch.title });
   } catch (e) { console.error('publish', e.name, e.code, e.message); return no(502, why(e)); }
-  finally { await remove(path); }
+  finally { await remove(f?.url || path); }
 }

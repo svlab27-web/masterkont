@@ -39,8 +39,15 @@ export async function readJSON(path) {
   catch (e) { if (!/not.?found/i.test(e.message)) console.error('blob read', e.name, e.message); return null; }
 }
 export const writeJSON = async (path, data, ttlDays) => (await blob()).put(path, JSON.stringify(data), { access: 'private', contentType: 'application/json', addRandomSuffix: false, allowOverwrite: true, ...(ttlDays ? { ttlDays } : {}) });
-export async function readFile(path) { const r = await (await blob()).get(path, { access: 'private', useCache: false }); return r?.stream ? { buf: Buffer.from(await new Response(r.stream).arrayBuffer()), type: r.blob.contentType } : null; }
-export async function remove(path) { try { await (await blob()).del(path); } catch (e) { console.error('blob del', e.name, e.message); } }
+export async function readFile(path) { const r = await (await blob()).get(path, { access: 'private', useCache: false }); return r?.stream ? { buf: Buffer.from(await new Response(r.stream).arrayBuffer()), type: r.blob.contentType, url: r.blob.url } : null; }
+// Удалять закрытый файл нужно по полному адресу: по одному имени хранилище его не находит и молча ничего не удаляет.
+export async function remove(pathOrUrl) {
+  try {
+    const B = await blob(); let url = pathOrUrl;
+    if (!/^https:\/\//.test(url)) { const r = await B.get(url, { access: 'private', useCache: false }); if (!r) return; await r.stream?.cancel?.().catch?.(() => {}); url = r.blob.url; }
+    await B.del(url);
+  } catch (e) { console.error('blob del', e.name, e.message); }
+}
 
 // Канал, куда бот публикует: {id, title, username}. Запоминается, когда владелец делает бота администратором.
 export const CHANNEL = 'state/channel.json';
