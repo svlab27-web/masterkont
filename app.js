@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201111';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201111';
-import { listen, record, browserCanListen } from './voice.js?v=2612201111';
-import { NICHES, IDEAS } from './ideas.js?v=2612201111';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201133';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201133';
+import { listen, record, browserCanListen } from './voice.js?v=2612201133';
+import { NICHES, IDEAS } from './ideas.js?v=2612201133';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -14,7 +14,7 @@ const FRESH = { handle: '', tags: '', color: '#C8E6D0', pal: '', font: 'wide', d
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false, backTo = 'home';
-const touch = () => { result = null; S.mids = media.map(m => m.id); save(); }; // любая правка: ролик надо собрать заново
+const touch = () => { if (result) dropResult(); result = null; S.mids = media.map(m => m.id); save(); }; // любая правка: ролик надо собрать заново
 // Журнал загрузки внутри Telegram (20.12, айфон: «не загружаются»): короткие шаги уходят на сервер в журнал Vercel.
 // Только шаг, тип и размер файлов, время. Имён файлов, текстов и содержимого нет.
 const VER = (import.meta.url.match(/v=(\d+)/) || [])[1] || '';
@@ -32,6 +32,24 @@ const keepable = f => !/video|\.(mov|mp4|m4v|webm)$/i.test(f.type + f.name) ? f.
 let keepQ = Promise.resolve();
 const keepFile = (id, file) => { if (keepable(file)) keepQ = keepQ.then(() => idb('readwrite', st => st.put({ id, name: file.name, type: file.type, blob: file }))).catch(e => console.warn('idb', e?.name)); };
 const dropFile = id => idb('readwrite', st => st.delete(id)).catch(() => {});
+// Готовый ролик тоже лежит в памяти браузера до следующей сборки или правки: отвлеклась, вернулась, а он ждёт на главной.
+// Внутри Telegram ролик лёгкий (720×1280, около 5 МБ за 35 с), поэтому храним до 20 МБ; в браузере до 80 МБ.
+const RID = '__result';
+function keepResult() {
+  const b = result?.blob, r = result; if (!b || b.size > (INIT() ? 20 : 80) * 1048576) return;
+  keepQ = keepQ.then(() => idb('readwrite', st => st.put({ id: RID, blob: b, type: b.type, mp4: !!r.mp4, sec: r.sec, at: Date.now() })))
+    .then(() => dbg('result-keep', { mb: Math.round(b.size / 1e5) / 10 }), e => dbg('result-keep-err', { m: e?.name || String(e) }));
+}
+const dropResult = () => { keepQ = keepQ.then(() => idb('readwrite', st => st.delete(RID))).catch(() => {}); };
+async function restoreResult() {
+  if (result || !S.made) return;
+  let r; try { r = await idb('readonly', st => st.get(RID)); } catch { return; }
+  if (!r?.blob || result) return;
+  const ext = r.mp4 ? 'mp4' : 'webm';
+  result = { blob: r.blob, mp4: r.mp4, sec: r.sec, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type || r.type }) };
+  dbg('result-restore', { mb: Math.round(r.blob.size / 1e5) / 10 });
+  if (['home', 'pub'].includes(screen)) V[screen]();
+}
 const dropAll = () => idb('readwrite', st => st.clear()).catch(() => {});
 let restoring = null;
 async function restoreMedia() {
@@ -155,7 +173,8 @@ const V = {
     const can = S.scenes.length > 1, car = S.dest === 'carousel', P = PALETTES[S.pal];
     const item = (act, v, icon, b, span) => `<button class="go" data-act="${act}" data-v="${v}"><i>${icon}</i><div><b>${b}</b><span>${span}</span></div></button>`;
     app.innerHTML = `<h1>Я твой контент-конвейер</h1><p>От идеи до готового рилса, карусели и поста: твоими словами и в твоём стиле.</p>
-    ${can ? `<button class="go main" data-act="go" data-v="${car ? 'carousel' : 'text'}"><i>✎</i><div><b>Продолжить черновик</b><span>${car ? 'Карусель: ' : ''}${esc(S.scenes[0].text)}</span></div></button>` : ''}
+    ${result ? `<button class="go main" data-act="go" data-v="publish"><i>▶</i><div><b>Готовый ролик</b><span>${Math.round(result.sec)} сек. ${INIT() ? 'Прислать себе в чат или опубликовать в канал' : 'Сохранить или отправить в соцсеть'}</span></div></button>` : ''}
+    ${can ? `<button class="go${result ? '' : ' main'}" data-act="go" data-v="${car ? 'carousel' : 'text'}"><i>✎</i><div><b>Продолжить черновик</b><span>${car ? 'Карусель: ' : ''}${esc(S.scenes[0].text)}</span></div></button>` : ''}
     ${item('go', 'ideas', BULB, 'Идеи на сегодня', 'Темы под твой блог и пример текста')}
     ${item(can ? 'go' : 'start', 'carousel', SLIDES, 'Карусель', can ? 'Слайды из текста черновика, до 6 фото и видео' : 'До 6 фото и видео, текст на каждом слайде')}
     ${AI ? item('go', 'scenario', FILM, 'Сценарий рилс', 'Что снять в каждом кадре и что сказать') : ''}
@@ -216,7 +235,7 @@ const V = {
   publish() {
     if (!S.caps) makeCaps();
     const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['tg', 'Telegram', 1024]], can = result && navigator.canShare?.({ files: [result.file] });
-    app.innerHTML = `<h2>Готовый ролик</h2><div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
+    app.innerHTML = `<h2>Готовый ролик</h2><p class="mut">${INIT() ? 'Ролик ждёт на главной до следующей сборки. Чтобы он остался насовсем, пришли его себе в чат.' : 'Ролик ждёт на главной до следующей сборки или правки.'}</p><div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
     ${INIT() ? `<button class="btn alt wide" data-act="tome">Прислать ролик мне в чат</button><p class="mut" style="margin-top:8px">Внутри Telegram кнопка «Сохранить» не работает. Ролик придёт в чат с ботом, оттуда его можно сохранить.</p><div id="mebox"></div>` : '<button class="btn alt wide" data-act="dl">Сохранить видео</button>'}
     <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea><button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
     <div class="note">Публикацию в Instagram и TikTok подключим следующим шагом. Пока ролик для них можно сохранить или отправить через меню телефона.</div>`;
@@ -357,7 +376,7 @@ async function render(v) {
   let err; try {
     const sec = player.tl.total, r = await player.record({ scale }), ext = r.mp4 ? 'mp4' : 'webm';
     if (result?.url) URL.revokeObjectURL(result.url);
-    result = { ...r, sec, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) }; S.made = true; save();
+    result = { ...r, sec, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) }; S.made = true; save(); keepResult();
   } catch (e) { err = e; }
   busy = false;
   if (err) { go('edit'); toast(err.message === 'hidden' ? 'Экран был свёрнут, сборка остановилась. Запусти ещё раз.' : err.message === 'cancel' ? 'Сборка остановлена.' : 'Не получилось собрать видео. Попробуй ещё раз.'); if (!['hidden', 'cancel'].includes(err.message)) console.error(err); }
@@ -417,7 +436,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201111');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201133');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -731,6 +750,7 @@ addEventListener('unhandledrejection', e => dbg('rej', { m: String(e.reason?.mes
 document.addEventListener('visibilitychange', () => dbg('vis', { s: document.visibilityState, screen }));
 // Внутри Telegram утренняя версия 20.12 успевала положить в память большие видео: один раз чистим память, чтобы окно не падало при запуске.
 try { if (INIT() && !localStorage.getItem('mkIdb2')) { localStorage.setItem('mkIdb2', '1'); if (S.mids?.length) { S.mids = []; save(); } dropAll(); } } catch {}
+restoreResult();
 if (S.mids?.length) restoring = restoreMedia().catch(() => {}).finally(() => { restoring = null; if (['media', 'carousel', 'style'].includes(screen)) restyle(); else if (screen === 'edit') feed(); });
 go('home'); loadFonts(S).then(() => { if (screen === 'edit') player?.draw(); if (screen === 'carousel') V.carousel(); });
 window.__mk = { get S() { return S; }, get media() { return media; }, get player() { return player; }, get result() { return result; }, go };

@@ -1,5 +1,5 @@
 // Монтаж: раскладка сцен по времени, рисование кадра, проигрывание и запись готового видео.
-import { fxBuffer, musicBuffer } from './sound.js?v=2612200948';
+import { fxBuffer, musicBuffer } from './sound.js?v=2612201133';
 export const W = 1080, H = 1920;
 const BODY = 'Onest'; // мелкие подписи: ник, номер слайда
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
