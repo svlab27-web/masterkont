@@ -85,3 +85,57 @@ export async function edit(segs, { main = 45 } = {}) {
   const cut = segs.filter(s => !keep.includes(s.i)).map(s => ({ i: s.i, why: why[s.i] || (s.kind === 'noise' ? 'шум' : fillerOnly(s.text) ? 'заминка' : 'лишнее') }));
   return { keep, main: mainIds, cut, cap, hook: String(x.hook || '').replace(/[«»"]/g, '').slice(0, 60), topic: String(x.topic || '').slice(0, 120), by: 'ai' };
 }
+
+// Перебивки: на фразах, где названо что-то видимое (еда, предмет, действие), на 1–1,5 секунды вместо лица идёт видео
+// по теме, голос продолжается. Редактор выбирает фразы и пишет запрос для фотобанка, видео ищем на Pexels.
+const BROLL = `Ты монтажёр коротких вертикальных роликов. Автор говорит в камеру. Подбери перебивки: моменты, где на 1–1,5 секунды вместо лица показываем видео по теме, а голос продолжается.
+Тебе даны оставленные фразы по порядку: номер, длительность, текст.
+Правила:
+1. Перебивка ставится на фразу, где названо то, что можно показать: еда, продукт, предмет, действие, место, состояние человека (устал, не может уснуть). На общие фразы («это важно», «давайте разберём») перебивку не ставь.
+2. Не ставь на первую и на последнюю фразу: в начале и в конце зритель видит лицо автора.
+3. Примерно одна перебивка на 4–6 секунд речи, всего не больше 6. Две подряд можно, если фразы про разное.
+4. q: запрос для поиска стокового видео на английском, 2–4 слова: конкретный предмет или действие крупным планом, например "croissant breaking closeup", "boiled eggs pot", "tired woman desk night". Лучше предмет, чем лицо другого человека.
+5. tone: "muted", если автор говорит об этом как о вредном или о проблеме; "bright", если как о полезном или о решении; иначе "plain".
+6. ru: что показываем, 1–3 слова по-русски.
+Ответь JSON: {"broll":[{"i":номер,"q":"…","tone":"…","ru":"…"}]}`;
+const TONES = ['muted', 'bright', 'plain'];
+
+// segs: [{i, text, d}], только оставленные фразы
+export async function broll(segs) {
+  if (!process.env.AI_KEY || segs.length < 3) return [];
+  const lines = segs.map(s => `[${s.i}] ${s.d.toFixed(1)} с: ${s.text}`).join('\n');
+  let x; try { x = JSON.parse(await chat([{ role: 'system', content: BROLL }, { role: 'user', content: `<фразы>\n${lines}\n</фразы>` }], { temperature: 0.3, max: 1500, timeout: 30000 })); }
+  catch (e) { console.error('talk broll', e.message); return []; }
+  const ok = new Set(segs.map(s => s.i)), first = segs[0].i, last = segs[segs.length - 1].i, seen = new Set();
+  return (Array.isArray(x.broll) ? x.broll : []).map(b => ({ i: Number(b?.i), q: String(b?.q || '').replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60), tone: TONES.includes(b?.tone) ? b.tone : 'plain', ru: String(b?.ru || '').slice(0, 30) }))
+    .filter(b => ok.has(b.i) && b.i !== first && b.i !== last && b.q && !seen.has(b.i) && seen.add(b.i)).slice(0, 6);
+}
+
+// Видео из Pexels: вертикальные, не короче 3 с; файл берём Full HD, если есть (качество важнее), иначе HD.
+// Если видео мало, добавляем фото. Ответ: [{id, kind, src, img, w, h, dur, by, page}]
+const thumb = u => String(u || '').split('?')[0] + '?auto=compress&cs=tinysrgb&w=240';
+export async function stock(q, { page = 1, n = 3 } = {}) {
+  const { PEXELS_KEY, PEXELS_URL = 'https://api.pexels.com' } = process.env;
+  if (!PEXELS_KEY) throw Object.assign(new Error('setup'), { code: 'nokey' });
+  const loc = /[а-яё]/i.test(q) ? '&locale=ru-RU' : '', get = async path => {
+    const r = await fetch(`${PEXELS_URL}${path}`, { headers: { Authorization: PEXELS_KEY }, signal: AbortSignal.timeout(9000) });
+    if (!r.ok) throw Object.assign(new Error(`pexels ${r.status}`), { code: r.status === 429 ? 'limit' : 'stock' });
+    return r.json();
+  };
+  const qq = encodeURIComponent(q), out = [];
+  const v = await get(`/videos/search?query=${qq}&orientation=portrait&per_page=10&page=${page}${loc}`);
+  for (const x of v.videos || []) {
+    const files = (x.video_files || []).filter(f => f.file_type === 'video/mp4' && f.height > f.width && f.link).sort((a, b) => a.height - b.height);
+    const f = files.find(f => f.height >= 1600 && f.height <= 2560) || files.filter(f => f.height <= 1600).pop() || files[0];
+    if (!f || (x.duration || 0) < 3) continue;
+    out.push({ id: `v${x.id}`, kind: 'video', src: f.link, img: thumb(x.image), w: f.width, h: f.height, dur: x.duration, by: String(x.user?.name || '').slice(0, 60), page: x.url });
+    if (out.length >= n) return out;
+  }
+  const p = await get(`/v1/search?query=${qq}&orientation=portrait&per_page=6&page=${page}${loc}`);
+  for (const x of p.photos || []) {
+    const base = String(x.src?.original || '').split('?')[0]; if (!base) continue;
+    out.push({ id: `p${x.id}`, kind: 'photo', src: `${base}?auto=compress&cs=tinysrgb&fit=crop&w=1080&h=1920`, img: thumb(base), w: 1080, h: 1920, by: String(x.photographer || '').slice(0, 60), page: x.url });
+    if (out.length >= n) break;
+  }
+  return out;
+}

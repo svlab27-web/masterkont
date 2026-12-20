@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201204';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201204';
-import { listen, record, browserCanListen } from './voice.js?v=2612201204';
-import { NICHES, IDEAS } from './ideas.js?v=2612201204';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201253';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201253';
+import { listen, record, browserCanListen } from './voice.js?v=2612201253';
+import { NICHES, IDEAS } from './ideas.js?v=2612201253';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -436,7 +436,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201204');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201253');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -727,7 +727,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612201204'), TP = () => import('./talkplay.js?v=2612201204');
+const TK = () => import('./talk.js?v=2612201253'), TP = () => import('./talkplay.js?v=2612201253');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -735,6 +735,7 @@ const TALK_ERR = {
   decode: 'Не получилось достать звук из этого видео. Попробуй снять заново прямо здесь, кнопкой «Снять видео».', big: 'Видео слишком большое. Сними покороче, до 3 минут.',
   limit: 'Сейчас слишком много записей. Попробуй через минуту.', setup: 'Расшифровка речи ещё настраивается.', code: 'Расшифровка работает, когда Мастерконт открыт из бота или по коду доступа.',
   net: 'Нет связи с сервером. Проверь интернет и нажми «Попробовать ещё раз».', stt: 'Сервис расшифровки не ответил. Нажми «Попробовать ещё раз».', ai: 'Сервис не ответил. Нажми «Попробовать ещё раз».',
+  nokey: 'Поиск видео ещё не подключён.', stock: 'Фотобанк не ответил. Попробуй ещё раз.', q: 'Напиши, что показать.',
 };
 let TV = null, tp = null; // TV: текущее видео и всё, что о нём узнали; tp: проигрыватель разговорного рилса
 const tErr = c => Object.assign(new Error(c), { code: c });
@@ -765,7 +766,7 @@ async function talkPick(file) {
   if (!file) return;
   if (!/video|\.(mov|mp4|m4v|webm)$/i.test(file.type + file.name)) return toast('Нужно видео.');
   tp?.free(); if (TV?.url) URL.revokeObjectURL(TV.url);
-  TV = { file, url: URL.createObjectURL(file), stage: 'voice', err: '', mode: 'main', flip: [], capEdit: {}, gap: 0.15, zoom: true, music: 'none', hook: null };
+  TV = { file, url: URL.createObjectURL(file), stage: 'voice', err: '', mode: 'main', flip: [], capEdit: {}, gap: 0.15, zoom: true, music: 'none', hook: null, broll: null, bstate: '', bstock: false, grade: true };
   dbg('talk-file', { f: fsz(file) }); V.talk(); talkRun();
 }
 async function talkRun() {
@@ -799,7 +800,7 @@ async function talkRun() {
       dbg('talk-edit', { keep: TV.ed.keep?.length, main: TV.ed.main?.length, by: TV.ed.by, ms: ms() });
       tCacheSet(key, { n: TV.isl.length, segs: TV.segs, ed: TV.ed });
     }
-    TV.x16 = null; step('done');
+    TV.x16 = null; step('done'); tBrLoad();
   } catch (e) {
     if (e.code === 'stale') return;
     if (TV === run) { TV.err = e.code || 'decode'; dbg('talk-err', { c: TV.err, stage: TV.stage, m: String(e.message).slice(0, 60) }); if (screen === 'talk') V.talk(); }
@@ -814,10 +815,81 @@ async function tFeed(keepT) {
   if (!plan.ranges.length) return null;
   const caps = captions(TV.isl, plan, Object.fromEntries(TV.isl.map((_, i) => [i, keep[i] ? tCap(i) : ''])));
   await loadFonts(S);
-  tp.set({ url: TV.url, voice: TV.voice, sr: TV.sr, plan, caps, look: { ...S, pos: S.pos || 'low' }, hook: TV.hook ?? TV.ed.hook ?? '', music: TV.music, vol: S.vol, zoom: TV.zoom });
+  tp.set({ url: TV.url, voice: TV.voice, sr: TV.sr, plan, caps, look: { ...S, pos: S.pos || 'low' }, hook: TV.hook ?? TV.ed.hook ?? '', music: TV.music, vol: S.vol, zoom: TV.zoom, grade: TV.grade, broll: tBroll(plan, keep) });
   if (keepT != null) tp.seek(keepT);
   const s = $('#tst'); if (s) s.textContent = tStats(plan);
   return plan;
+}
+// Перебивки. Редактор выбирает фразы, где названо что-то видимое, и для каждой ищет 3 видео на Pexels.
+// Человек выбирает вариант, ставит своё фото или видео, ищет своими словами или убирает перебивку.
+const tMedia = B => !B || B.off ? null : B.own ? { kind: B.own.kind, src: B.own.url, own: true } : B.list?.[B.pick] || null;
+function tBroll(plan, keep) {
+  const out = [];
+  for (const r of plan.ranges) for (const id of r.ids) {
+    const B = TV.broll?.[id], m = keep[id] && tMedia(B); if (!m) continue;
+    const it = TV.isl[id], os = r.at + Math.max(0, it.s - r.a), oe = r.at + Math.min(r.b - r.a, it.e - r.a), len = oe - os; if (len < 0.6) continue;
+    const dur = Math.min(1.6, Math.max(0.8, len - 0.1)), at = os + Math.min(0.25, Math.max(0, len - dur) / 2);
+    out.push({ i: id, at, dur: Math.min(dur, plan.total - at - 0.3), kind: m.kind, src: m.src, tone: B.mute ? 'muted' : 'plain', ss: m.own ? 0 : 0.4 });
+  }
+  // в первые 1,2 с только лицо, перебивки друг на друга не наезжают
+  return out.filter(b => b.at >= 1.2 && b.dur >= 0.6).filter((b, i, a) => !i || b.at >= a[i - 1].at + a[i - 1].dur);
+}
+const tBrEntry = (x = {}) => ({ q: x.q || '', ru: x.ru || '', mute: x.tone === 'muted', list: x.list || [], pick: 0, page: 1, own: null, off: false });
+async function tBrLoad() {
+  const run = TV; if (!TV || TV.broll || TV.bstate === 'load') return;
+  const key = tKey(TV.file), c = tCacheGet(key); let d = c?.br;
+  if (!d) {
+    TV.bstate = 'load'; tBrDraw();
+    const segs = TV.ed.keep.map(i => ({ i, text: tCap(i), d: +(TV.isl[i].e - TV.isl[i].s).toFixed(2) }));
+    try { d = await talkApi(JSON.stringify({ act: 'broll', segs }), true); }
+    catch (e) { if (TV !== run) return; TV.bstate = 'err'; dbg('talk-broll-err', { c: e.code }); tBrDraw(); return; }
+    if (TV !== run) return;
+    if (c) tCacheSet(key, { ...c, br: d });
+  }
+  TV.bstock = !!d.stock; TV.broll = Object.fromEntries((d.broll || []).map(b => [b.i, tBrEntry(b)])); TV.bstate = 'done';
+  dbg('talk-broll', { n: d.broll?.length || 0, stock: TV.bstock, v: (d.broll || []).map(b => (b.list || []).length).join('') });
+  if (screen === 'talk' && TV.stage === 'done') { const y = scrollY; V.talk(); scrollTo(0, y); }
+}
+function tBrHtml() {
+  if (!TV?.ed) return '';
+  if (TV.bstate === 'load') return `<p class="mut">Подбираю видео по твоим словам…</p>`;
+  if (TV.bstate === 'err') return `<p class="mut">Не получилось подобрать перебивки.</p><button class="chip" data-act="tbretry">Попробовать ещё раз</button>`;
+  const keep = tKeep(), ids = Object.keys(TV.broll || {}).map(Number).filter(i => keep[i]).sort((a, b) => a - b);
+  const intro = `<p class="mut">На этих фразах на секунду-полторы вместо лица идёт видео по теме, голос продолжается.${TV.bstock ? '' : ' Видео из фотобанка появятся, когда подключим бесплатный ключ Pexels, а пока можно поставить своё фото или видео.'}</p>`;
+  const one = i => {
+    const B = TV.broll[i], cur = tMedia(B), q = esc(B.ru || B.q || '');
+    return `<div class="bri" id="br${i}"><p class="tt">${mmss(TV.isl[i].s)} · ${esc(tCap(i).slice(0, 70))}</p>
+      <div class="brl">${B.list.map((v, k) => `<button class="brv${!B.off && !B.own && B.pick === k ? ' on' : ''}" data-act="tbpick" data-v="${i}:${k}" aria-label="Вариант ${k + 1}"><img src="${esc(v.img)}" alt="" loading="lazy">${v.kind === 'photo' ? '<i>фото</i>' : ''}</button>`).join('')}
+      <label class="brv own${B.own ? ' on' : ''}">${B.own ? (B.own.kind === 'photo' ? `<img src="${B.own.url}" alt="">` : '') + '<i>своё</i>' : '<span>Своё фото или видео</span>'}<input type="file" accept="image/*,video/*" data-tbown="${i}" hidden></label></div>
+      <div class="chips">${TV.bstock && B.q ? `<button class="chip" data-act="tbmore" data-v="${i}">Ещё варианты</button>` : ''}<button class="chip${B.off ? ' on' : ''}" data-act="tboff" data-v="${i}">Без перебивки</button></div>
+      ${TV.bstock ? `<div class="row brq"><input data-tbq="${i}" placeholder="${q ? `Сейчас: ${q}. Найти другое` : 'Что показать? Например: круассан'}" aria-label="Найти видео своими словами"><button class="btn alt" data-act="tbfind" data-v="${i}">Найти</button></div>` : ''}
+      <label class="row"><input type="checkbox" data-tbmute="${i}" ${B.mute ? 'checked' : ''}><span>Приглушить цвет, если это «вредное»</span></label>
+      ${cur?.by ? `<p class="mut">Автор: ${esc(cur.by)}, Pexels</p>` : ''}</div>`;
+  };
+  return intro + (ids.length ? ids.map(one).join('') : `<p class="mut">Пока перебивок нет. Добавь её на любую фразу кнопкой «+ перебивка».</p>`)
+    + `<label class="row" style="margin-top:12px"><input type="checkbox" id="tgr" ${TV.grade ? 'checked' : ''}><span>Единый тёплый цвет и лёгкое затемнение по краям</span></label>`
+    + (TV.bstock ? `<p class="mut">Видео и фото: <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a>, бесплатно.</p>` : '');
+}
+function tBrDraw() { const el = $('#tbr'); if (!el) return; el.innerHTML = tBrHtml(); tBrBind(); }
+function tBrBind() {
+  app.querySelectorAll('[data-tbown]').forEach(inp => inp.onchange = e => {
+    const f = e.target.files[0], i = +e.target.dataset.tbown; e.target.value = ''; if (!f) return;
+    const kind = /^image\//.test(f.type) ? 'photo' : /^video\//.test(f.type) ? 'video' : ''; if (!kind) return toast('Нужно фото или видео.');
+    const B = TV.broll[i]; if (B.own) URL.revokeObjectURL(B.own.url); B.own = { kind, url: URL.createObjectURL(f) }; B.off = false;
+    dbg('talk-broll-own', { kind, f: fsz(f) }); tBrDraw(); tTouch();
+  });
+  app.querySelectorAll('[data-tbmute]').forEach(c => c.onchange = e => { TV.broll[+e.target.dataset.tbmute].mute = e.target.checked; tTouch(); });
+  app.querySelectorAll('[data-tbq]').forEach(c => c.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); A.tbfind(e.target.dataset.tbq); } });
+  const g = $('#tgr'); if (g) g.onchange = e => { TV.grade = e.target.checked; tTouch(); };
+}
+async function tBrFind(i, q, page) {
+  const B = TV.broll[i]; if (B.busy) return; B.busy = true;
+  try {
+    const d = await talkApi(JSON.stringify({ act: 'stock', q, page }), true);
+    if (!d.list?.length) { toast(page > 1 ? 'Больше вариантов нет.' : 'Ничего не нашлось. Попробуй другими словами.'); return; }
+    Object.assign(B, { q, list: d.list, pick: 0, page, own: null, off: false }); dbg('talk-broll-find', { n: d.list.length, page }); tBrDraw(); tTouch();
+  } catch (e) { toast(TALK_ERR[e.code] || TALK_ERR.stock); }
+  finally { B.busy = false; }
 }
 function tStats(plan) {
   const keep = tKeep(), cut = TV.isl.map((_, i) => i).filter(i => !keep[i]), why = {};
@@ -849,7 +921,8 @@ V.talk = () => {
   <p class="mut" id="tst" style="text-align:center;margin-top:8px"></p>
   <h2>Что оставить</h2><div class="chips">${[['main', 'Главное'], ['all', 'Всё без заминок']].map(([k, n]) => `<button class="chip ${TV.mode === k ? 'on' : ''}" data-act="tmode" data-v="${k}">${n}</button>`).join('')}</div>
   <p class="mut" style="margin-top:8px">Нажми на кружок, чтобы убрать фразу или вернуть её. Текст титров можно поправить, голос от этого не меняется.</p>
-  <div class="tl">${rows.map(({ it, i, s }) => `<div class="tr${keep[i] ? '' : ' off'}"><button class="tk" data-act="tkeep" data-v="${i}" aria-pressed="${keep[i]}" aria-label="${keep[i] ? 'Убрать фразу' : 'Вернуть фразу'}">${keep[i] ? '✓' : ''}</button><div><span class="tt">${mmss(it.s)}${keep[i] ? '' : ` · ${esc(why(i))}`}</span>${keep[i] ? `<textarea data-tcap="${i}" rows="1" aria-label="Титры фразы">${esc(tCap(i))}</textarea>` : `<p>${esc(s.text || '(без слов)')}</p>`}</div></div>`).join('')}</div>
+  <div class="tl">${rows.map(({ it, i, s }) => `<div class="tr${keep[i] ? '' : ' off'}"><button class="tk" data-act="tkeep" data-v="${i}" aria-pressed="${keep[i]}" aria-label="${keep[i] ? 'Убрать фразу' : 'Вернуть фразу'}">${keep[i] ? '✓' : ''}</button><div><span class="tt">${mmss(it.s)}${keep[i] ? '' : ` · ${esc(why(i))}`}${keep[i] && TV.bstate === 'done' && !TV.broll?.[i] ? ` <button class="tba" data-act="tbadd" data-v="${i}">+ перебивка</button>` : ''}</span>${keep[i] ? `<textarea data-tcap="${i}" rows="1" aria-label="Титры фразы">${esc(tCap(i))}</textarea>` : `<p>${esc(s.text || '(без слов)')}</p>`}</div></div>`).join('')}</div>
+  <h2>Перебивки</h2><div id="tbr">${tBrHtml()}</div>
   <h2>Заголовок в начале</h2><input id="thook" value="${esc(TV.hook ?? TV.ed.hook ?? '')}" placeholder="Без заголовка" maxlength="60" aria-label="Заголовок в начале ролика">
   <h2>Паузы между фразами</h2><div class="chips">${TGAPS.map(([v, n]) => `<button class="chip ${String(TV.gap) === v ? 'on' : ''}" data-act="tgap" data-v="${v}">${n}</button>`).join('')}</div>
   <h2>Музыка под голосом</h2><div class="chips">${MUSIC_LIST.filter(m => m[0] !== 'own').map(([v, n]) => `<button class="chip ${TV.music === v ? 'on' : ''}" data-act="tmusic" data-v="${v}">${n}</button>`).join('')}</div>
@@ -867,6 +940,7 @@ async function tMount() {
   $('#tsk').oninput = e => { tp.stop(); tp.seek(e.target.value / 1000 * tp.tl.total); };
   $('#tzm').onchange = e => { TV.zoom = e.target.checked; tTouch(); };
   $('#thook').oninput = e => { TV.hook = e.target.value; tTouch(); };
+  tBrBind(); if (!TV.broll && TV.bstate !== 'load' && TV.bstate !== 'err') tBrLoad();
   await tFeed(tp.t);
 }
 let tTimer; const tTouch = () => { if (result?.talk) { dropResult(); result = null; } clearTimeout(tTimer); tTimer = setTimeout(() => tp && tFeed(tp.t), 250); };
@@ -880,6 +954,7 @@ async function tRender() {
   tp.onTime = (t, all) => { const b = $('.prog i'); if (b) { b.style.width = t / all * 100 + '%'; $('#pt').textContent = `Собираю ролик: осталось ${Math.max(0, Math.ceil(all - t))} с`; } };
   let err; const sec = tp.tl.total;
   try {
+    if (tp.bels?.length) { $('#pt').textContent = 'Загружаю перебивки…'; const miss = await tp.bWait(20000); if (miss) dbg('talk-broll-miss', { n: miss }); }
     const r = await tp.record({ scale }), ext = r.mp4 ? 'mp4' : 'webm';
     if (result?.url) URL.revokeObjectURL(result.url);
     result = { ...r, sec, talk: true, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) }; S.made = true;
@@ -902,6 +977,12 @@ Object.assign(A, {
   tretry() { if (TV) { TV.err = ''; V.talk(); talkRun(); } },
   async tagain() { if (TV && TV.stage === 'done' && !(await sure('Выбрать другое видео? Правки этого видео пропадут.'))) return; tp?.free(); if (TV?.url) URL.revokeObjectURL(TV.url); TV = null; V.talk(); },
   trender: tRender, tcancel: () => tp?.stop(),
+  tbpick(v) { const [i, k] = v.split(':').map(Number), B = TV.broll[i]; Object.assign(B, { pick: k, off: false }); if (B.own) { URL.revokeObjectURL(B.own.url); B.own = null; } tBrDraw(); tTouch(); },
+  tboff(v) { const B = TV.broll[+v]; B.off = !B.off; tBrDraw(); tTouch(); },
+  tbmore(v) { const B = TV.broll[+v]; tBrFind(+v, B.q, B.page + 1); },
+  tbfind(v) { const q = app.querySelector(`[data-tbq="${v}"]`)?.value.trim(); if (!q) return toast(TALK_ERR.q); tBrFind(+v, q, 1); },
+  tbadd(v) { const i = +v; TV.broll[i] = tBrEntry(); const y = scrollY; V.talk(); scrollTo(0, y); setTimeout(() => { $('#br' + i)?.scrollIntoView({ block: 'center' }); app.querySelector(`[data-tbq="${i}"]`)?.focus(); }, 50); },
+  tbretry() { TV.bstate = ''; tBrLoad(); },
 });
 
 function restyle() { if (screen === 'edit') { const t = player.t; reopt(); feed(); player.seek(t); } else { const y = scrollY, x = $('.slides')?.scrollLeft; V[screen](); scrollTo(0, y); if (x) $('.slides').scrollLeft = x; } }
