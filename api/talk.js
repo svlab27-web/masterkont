@@ -1,8 +1,8 @@
 // Рилс из видео с разговором. Два шага одним адресом:
 // POST с телом application/octet-stream: расшифровка кусков речи. Тело: 4 байта длины JSON, JSON {sr, parts}, затем звук 16 бит моно.
 // POST с JSON {act:'edit', segs, main}: что оставить. Ответ шага 1: {segs}; шага 2: {keep, main, cut, cap, hook, topic}.
-// POST с JSON {act:'broll', segs} — перебивки с вариантами видео; {act:'stock', q, page} — поиск видео на Pexels своими словами.
-import { transcribe, edit, broll, stock, KINDS } from './_talk.js';
+// POST с JSON {act:'broll', segs} — перебивки с вариантами видео; {act:'stock', q, page} — поиск видео в фотобанке своими словами.
+import { transcribe, edit, broll, stock, stockSite, KINDS } from './_talk.js';
 import { who, ORIGIN, isOwner } from './_tg.js';
 const MAX = 4.4 * 1024 * 1024, hits = [];
 // Vercel сам разбирает тело: JSON отдаёт объектом, двоичное тело буфером. Без помощника (проверки) читаем поток.
@@ -28,13 +28,13 @@ export default async function handler(req, res) {
   const buf = await raw(req); if (!buf) return no(413, 'big');
   if (String(req.headers['content-type'] || '').startsWith('application/json')) {
     let b; try { b = JSON.parse(buf.toString('utf8')); } catch { return no(400, 'json'); }
-    // перебивки: где показать видео по теме и 3 варианта на каждую; без ключа Pexels только места (своё фото или видео)
+    // перебивки: где показать видео по теме и 3 варианта на каждую; без ключа фотобанка только места (своё фото или видео)
     if (b.act === 'broll') {
       const items = (Array.isArray(b.segs) ? b.segs : []).slice(0, 160).map(s => ({ i: +s?.i, text: String(s?.text || '').slice(0, 300), d: Math.max(0, Math.min(60, +s?.d || 0)) })).filter(s => Number.isInteger(s.i) && s.text);
-      const list = await broll(items), key = !!process.env.PEXELS_KEY;
+      const list = await broll(items), site = stockSite(), key = !!site;
       if (key) await Promise.all(list.map(async x => { try { x.list = await stock(x.q); } catch (e) { console.error('talk stock', e.message); x.list = []; } }));
       console.log('talk broll', uid, items.length, list.length, key ? list.map(x => x.list.length).join('') : 'nokey');
-      return res.status(200).json({ broll: list, stock: key });
+      return res.status(200).json({ broll: list, stock: key, site });
     }
     if (b.act === 'stock') {
       const q = String(b.q || '').replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); if (!q) return no(400, 'q');

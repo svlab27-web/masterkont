@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201253';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201253';
-import { listen, record, browserCanListen } from './voice.js?v=2612201253';
-import { NICHES, IDEAS } from './ideas.js?v=2612201253';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201328';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201328';
+import { listen, record, browserCanListen } from './voice.js?v=2612201328';
+import { NICHES, IDEAS } from './ideas.js?v=2612201328';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -436,7 +436,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201253');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201328');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -727,7 +727,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612201253'), TP = () => import('./talkplay.js?v=2612201253');
+const TK = () => import('./talk.js?v=2612201328'), TP = () => import('./talkplay.js?v=2612201328');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -820,7 +820,7 @@ async function tFeed(keepT) {
   const s = $('#tst'); if (s) s.textContent = tStats(plan);
   return plan;
 }
-// Перебивки. Редактор выбирает фразы, где названо что-то видимое, и для каждой ищет 3 видео на Pexels.
+// Перебивки. Редактор выбирает фразы, где названо что-то видимое, и для каждой ищет 3 видео в бесплатном фотобанке (Pixabay).
 // Человек выбирает вариант, ставит своё фото или видео, ищет своими словами или убирает перебивку.
 const tMedia = B => !B || B.off ? null : B.own ? { kind: B.own.kind, src: B.own.url, own: true } : B.list?.[B.pick] || null;
 function tBroll(plan, keep) {
@@ -837,16 +837,16 @@ function tBroll(plan, keep) {
 const tBrEntry = (x = {}) => ({ q: x.q || '', ru: x.ru || '', mute: x.tone === 'muted', list: x.list || [], pick: 0, page: 1, own: null, off: false });
 async function tBrLoad() {
   const run = TV; if (!TV || TV.broll || TV.bstate === 'load') return;
-  const key = tKey(TV.file), c = tCacheGet(key); let d = c?.br;
+  const key = tKey(TV.file), c = tCacheGet(key); let d = c?.br && (c.br.stock || Date.now() - (c.br.t || 0) < 36e5) ? c.br : null; // без фотобанка через час спрашиваем заново: вдруг ключ уже есть
   if (!d) {
     TV.bstate = 'load'; tBrDraw();
     const segs = TV.ed.keep.map(i => ({ i, text: tCap(i), d: +(TV.isl[i].e - TV.isl[i].s).toFixed(2) }));
     try { d = await talkApi(JSON.stringify({ act: 'broll', segs }), true); }
     catch (e) { if (TV !== run) return; TV.bstate = 'err'; dbg('talk-broll-err', { c: e.code }); tBrDraw(); return; }
     if (TV !== run) return;
-    if (c) tCacheSet(key, { ...c, br: d });
+    if (c) tCacheSet(key, { ...c, br: { ...d, t: Date.now() } });
   }
-  TV.bstock = !!d.stock; TV.broll = Object.fromEntries((d.broll || []).map(b => [b.i, tBrEntry(b)])); TV.bstate = 'done';
+  TV.bstock = !!d.stock; TV.bsite = d.site || 'Pixabay'; TV.broll = Object.fromEntries((d.broll || []).map(b => [b.i, tBrEntry(b)])); TV.bstate = 'done';
   dbg('talk-broll', { n: d.broll?.length || 0, stock: TV.bstock, v: (d.broll || []).map(b => (b.list || []).length).join('') });
   if (screen === 'talk' && TV.stage === 'done') { const y = scrollY; V.talk(); scrollTo(0, y); }
 }
@@ -855,7 +855,7 @@ function tBrHtml() {
   if (TV.bstate === 'load') return `<p class="mut">Подбираю видео по твоим словам…</p>`;
   if (TV.bstate === 'err') return `<p class="mut">Не получилось подобрать перебивки.</p><button class="chip" data-act="tbretry">Попробовать ещё раз</button>`;
   const keep = tKeep(), ids = Object.keys(TV.broll || {}).map(Number).filter(i => keep[i]).sort((a, b) => a - b);
-  const intro = `<p class="mut">На этих фразах на секунду-полторы вместо лица идёт видео по теме, голос продолжается.${TV.bstock ? '' : ' Видео из фотобанка появятся, когда подключим бесплатный ключ Pexels, а пока можно поставить своё фото или видео.'}</p>`;
+  const intro = `<p class="mut">На этих фразах на секунду-полторы вместо лица идёт видео по теме, голос продолжается.${TV.bstock ? '' : ' Видео из фотобанка появятся, когда подключим его бесплатный ключ, а пока можно поставить своё фото или видео.'}</p>`;
   const one = i => {
     const B = TV.broll[i], cur = tMedia(B), q = esc(B.ru || B.q || '');
     return `<div class="bri" id="br${i}"><p class="tt">${mmss(TV.isl[i].s)} · ${esc(tCap(i).slice(0, 70))}</p>
@@ -864,11 +864,11 @@ function tBrHtml() {
       <div class="chips">${TV.bstock && B.q ? `<button class="chip" data-act="tbmore" data-v="${i}">Ещё варианты</button>` : ''}<button class="chip${B.off ? ' on' : ''}" data-act="tboff" data-v="${i}">Без перебивки</button></div>
       ${TV.bstock ? `<div class="row brq"><input data-tbq="${i}" placeholder="${q ? `Сейчас: ${q}. Найти другое` : 'Что показать? Например: круассан'}" aria-label="Найти видео своими словами"><button class="btn alt" data-act="tbfind" data-v="${i}">Найти</button></div>` : ''}
       <label class="row"><input type="checkbox" data-tbmute="${i}" ${B.mute ? 'checked' : ''}><span>Приглушить цвет, если это «вредное»</span></label>
-      ${cur?.by ? `<p class="mut">Автор: ${esc(cur.by)}, Pexels</p>` : ''}</div>`;
+      ${cur?.by ? `<p class="mut">Автор: ${esc(cur.by)}, ${esc(cur.site || TV.bsite)}</p>` : ''}</div>`;
   };
   return intro + (ids.length ? ids.map(one).join('') : `<p class="mut">Пока перебивок нет. Добавь её на любую фразу кнопкой «+ перебивка».</p>`)
     + `<label class="row" style="margin-top:12px"><input type="checkbox" id="tgr" ${TV.grade ? 'checked' : ''}><span>Единый тёплый цвет и лёгкое затемнение по краям</span></label>`
-    + (TV.bstock ? `<p class="mut">Видео и фото: <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a>, бесплатно.</p>` : '');
+    + (TV.bstock ? `<p class="mut">Видео и фото: <a href="${TV.bsite === 'Pexels' ? 'https://www.pexels.com' : 'https://pixabay.com'}" target="_blank" rel="noopener">${esc(TV.bsite)}</a>, бесплатно.</p>` : '');
 }
 function tBrDraw() { const el = $('#tbr'); if (!el) return; el.innerHTML = tBrHtml(); tBrBind(); }
 function tBrBind() {

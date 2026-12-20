@@ -87,7 +87,7 @@ export async function edit(segs, { main = 45 } = {}) {
 }
 
 // Перебивки: на фразах, где названо что-то видимое (еда, предмет, действие), на 1–1,5 секунды вместо лица идёт видео
-// по теме, голос продолжается. Редактор выбирает фразы и пишет запрос для фотобанка, видео ищем на Pexels.
+// по теме, голос продолжается. Редактор выбирает фразы и пишет запрос для фотобанка, видео ищем в бесплатном фотобанке (Pixabay, запасной Pexels).
 const BROLL = `Ты монтажёр коротких вертикальных роликов. Автор говорит в камеру. Подбери перебивки: моменты, где на 1–1,5 секунды вместо лица показываем видео по теме, а голос продолжается.
 Тебе даны оставленные фразы по порядку: номер, длительность, текст.
 Правила:
@@ -111,12 +111,54 @@ export async function broll(segs) {
     .filter(b => ok.has(b.i) && b.i !== first && b.i !== last && b.q && !seen.has(b.i) && seen.add(b.i)).slice(0, 6);
 }
 
+// Фотобанк: Pixabay (ключ PIXABAY_KEY), если его нет, Pexels (PEXELS_KEY). Pexels с 20.12.2026 новые ключи не выдаёт.
+// Каждый вариант: {id, kind: video|photo, src, img (превью), w, h, dur, by (автор), page (страница), site}.
+export const stockSite = () => process.env.PIXABAY_KEY ? 'Pixabay' : process.env.PEXELS_KEY ? 'Pexels' : '';
+export async function stock(q, opt) {
+  const site = stockSite(); if (!site) throw Object.assign(new Error('setup'), { code: 'nokey' });
+  return site === 'Pixabay' ? pixabay(q, opt) : pexels(q, opt);
+}
+// Pixabay: сначала вертикальные видео (берём Full HD 1080×1920), потом горизонтальные 4K (режем по центру, файл до 25 МБ),
+// если видео мало, вертикальные фото. Pixabay просит хранить ответы сутки и не слать лишних запросов: кэш в памяти.
+const PXC = new Map();
+async function pixabay(q, { page = 1, n = 3 } = {}) {
+  const { PIXABAY_KEY, PIXABAY_URL = 'https://pixabay.com' } = process.env;
+  const lang = /[а-яё]/i.test(q) ? '&lang=ru' : '', get = async path => {
+    const c = PXC.get(path); if (c && Date.now() - c.t < 864e5) return c.d;
+    const r = await fetch(`${PIXABAY_URL}${path}&key=${encodeURIComponent(PIXABAY_KEY)}`, { signal: AbortSignal.timeout(9000) });
+    if (r.status === 400 && /out of valid range/i.test(await r.clone().text())) return { hits: [] }; // страницы кончились
+    if (!r.ok) throw Object.assign(new Error(`pixabay ${r.status}`), { code: r.status === 429 ? 'limit' : 'stock' });
+    const d = await r.json(); PXC.set(path, { t: Date.now(), d }); if (PXC.size > 300) PXC.delete(PXC.keys().next().value);
+    return d;
+  };
+  const qq = encodeURIComponent(q), vids = [];
+  const v = await get(`/api/videos/?q=${qq}&per_page=50&page=${page}&safesearch=true${lang}`);
+  for (const x of v.hits || []) {
+    if ((x.duration || 0) < 3) continue;
+    const all = Object.values(x.videos || {}).filter(f => f?.url && f.width > 0 && f.height > 0);
+    const tall = all.filter(f => f.height > f.width).sort((a, b) => a.height - b.height);
+    let f = tall.find(f => f.height >= 1600 && f.height <= 2560) || tall.filter(f => f.height <= 1600).pop(), rank = 0;
+    if (!f) { f = all.filter(f => f.height >= 2160 && f.size > 0 && f.size <= 25e6).sort((a, b) => a.size - b.size)[0]; rank = 1; }
+    if (!f) continue;
+    const img = x.videos?.small?.thumbnail || x.videos?.tiny?.thumbnail || f.thumbnail || '';
+    vids.push({ rank, it: { id: `v${x.id}`, kind: 'video', src: f.url, img, w: f.width, h: f.height, dur: x.duration, by: String(x.user || '').slice(0, 60), page: x.pageURL, site: 'Pixabay' } });
+  }
+  const out = vids.sort((a, b) => a.rank - b.rank).slice(0, n).map(v => v.it);
+  if (out.length >= n) return out;
+  const p = await get(`/api/?q=${qq}&image_type=photo&orientation=vertical&per_page=20&page=${page}&safesearch=true${lang}`);
+  for (const x of p.hits || []) {
+    if (!x.largeImageURL) continue;
+    const k = 1280 / Math.max(x.imageWidth || 1, x.imageHeight || 1);
+    out.push({ id: `p${x.id}`, kind: 'photo', src: x.largeImageURL, img: x.webformatURL || x.largeImageURL, w: Math.round((x.imageWidth || 720) * Math.min(1, k)), h: Math.round((x.imageHeight || 1280) * Math.min(1, k)), by: String(x.user || '').slice(0, 60), page: x.pageURL, site: 'Pixabay' });
+    if (out.length >= n) break;
+  }
+  return out;
+}
 // Видео из Pexels: вертикальные, не короче 3 с; файл берём Full HD, если есть (качество важнее), иначе HD.
 // Если видео мало, добавляем фото. Ответ: [{id, kind, src, img, w, h, dur, by, page}]
 const thumb = u => String(u || '').split('?')[0] + '?auto=compress&cs=tinysrgb&w=240';
-export async function stock(q, { page = 1, n = 3 } = {}) {
+async function pexels(q, { page = 1, n = 3 } = {}) {
   const { PEXELS_KEY, PEXELS_URL = 'https://api.pexels.com' } = process.env;
-  if (!PEXELS_KEY) throw Object.assign(new Error('setup'), { code: 'nokey' });
   const loc = /[а-яё]/i.test(q) ? '&locale=ru-RU' : '', get = async path => {
     const r = await fetch(`${PEXELS_URL}${path}`, { headers: { Authorization: PEXELS_KEY }, signal: AbortSignal.timeout(9000) });
     if (!r.ok) throw Object.assign(new Error(`pexels ${r.status}`), { code: r.status === 429 ? 'limit' : 'stock' });
@@ -128,13 +170,13 @@ export async function stock(q, { page = 1, n = 3 } = {}) {
     const files = (x.video_files || []).filter(f => f.file_type === 'video/mp4' && f.height > f.width && f.link).sort((a, b) => a.height - b.height);
     const f = files.find(f => f.height >= 1600 && f.height <= 2560) || files.filter(f => f.height <= 1600).pop() || files[0];
     if (!f || (x.duration || 0) < 3) continue;
-    out.push({ id: `v${x.id}`, kind: 'video', src: f.link, img: thumb(x.image), w: f.width, h: f.height, dur: x.duration, by: String(x.user?.name || '').slice(0, 60), page: x.url });
+    out.push({ id: `v${x.id}`, kind: 'video', src: f.link, img: thumb(x.image), w: f.width, h: f.height, dur: x.duration, by: String(x.user?.name || '').slice(0, 60), page: x.url, site: 'Pexels' });
     if (out.length >= n) return out;
   }
   const p = await get(`/v1/search?query=${qq}&orientation=portrait&per_page=6&page=${page}${loc}`);
   for (const x of p.photos || []) {
     const base = String(x.src?.original || '').split('?')[0]; if (!base) continue;
-    out.push({ id: `p${x.id}`, kind: 'photo', src: `${base}?auto=compress&cs=tinysrgb&fit=crop&w=1080&h=1920`, img: thumb(base), w: 1080, h: 1920, by: String(x.photographer || '').slice(0, 60), page: x.url });
+    out.push({ id: `p${x.id}`, kind: 'photo', src: `${base}?auto=compress&cs=tinysrgb&fit=crop&w=1080&h=1920`, img: thumb(base), w: 1080, h: 1920, by: String(x.photographer || '').slice(0, 60), page: x.url, site: 'Pexels' });
     if (out.length >= n) break;
   }
   return out;
