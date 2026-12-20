@@ -41,6 +41,8 @@ export default async function handler(req, res) {
   }
 
   const user = checkInit(b.init); if (!user) return no(401, 'auth');
+  // Журнал загрузки с телефона (отладка 20.12): только шаг, тип и размер файлов, без имён и содержимого.
+  if (b.act === 'log') { console.log('client', user.id, String(b.v || '').slice(0, 12), String(b.at || ''), String(b.ev || '').slice(0, 20), JSON.stringify(b.data || {}).slice(0, 600)); return res.status(200).json({ ok: true }); }
   if (b.act === 'state') {
     const [ch, p] = await Promise.all([readJSON(chanPath(user.id)), readJSON(prefsPath(user.id))]);
     return res.status(200).json({ channel: ch ? { title: ch.title } : null, daily: p ? { on: !!p.daily, niche: p.niche || '' } : null });

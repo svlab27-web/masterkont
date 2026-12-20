@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201041';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201041';
-import { listen, record, browserCanListen } from './voice.js?v=2612201041';
-import { NICHES, IDEAS } from './ideas.js?v=2612201041';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201047';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201047';
+import { listen, record, browserCanListen } from './voice.js?v=2612201047';
+import { NICHES, IDEAS } from './ideas.js?v=2612201047';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -15,6 +15,11 @@ let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(K
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false, backTo = 'home';
 const touch = () => { result = null; S.mids = media.map(m => m.id); save(); }; // любая правка: ролик надо собрать заново
+// Журнал загрузки внутри Telegram (20.12, айфон: «не загружаются»): короткие шаги уходят на сервер в журнал Vercel.
+// Только шаг, тип и размер файлов, время. Имён файлов, текстов и содержимого нет.
+const VER = (import.meta.url.match(/v=(\d+)/) || [])[1] || '';
+const dbg = (ev, data = {}) => { if (!INIT() || !API) return; try { fetch(API + '/api/mini', { method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ act: 'log', init: INIT(), ev, data, v: VER, at: Math.round(performance.now()) }) }).catch(() => {}); } catch {} };
+const fsz = f => [f.type || '?', Math.round(f.size / 1e5) / 10];
 
 // Фото и видео черновика лежат в памяти браузера (IndexedDB), чтобы после закрытия Мастерконта их не выбирать заново.
 // Никуда не отправляются. Если памяти не хватит, черновик просто останется без них.
@@ -124,14 +129,16 @@ function paintThumbs() { app.querySelectorAll('.th').forEach(e => { const m = me
 // Выбор файлов: max ограничивает общее число (карусель берёт до 6), done перерисовывает экран.
 function bindFiles(max, label, done) {
   const f = $('#fl'); if (!f) return;
+  f.onclick = () => dbg('pick', { screen, have: media.length });
   f.onchange = async e => {
-    let fs = [...e.target.files], bad = [], cut = 0; if (!fs.length) return; const was = screen;
+    let fs = [...e.target.files], bad = [], cut = 0; dbg('files', { n: fs.length, f: fs.map(fsz), screen, have: media.length }); if (!fs.length) return; const was = screen;
     if (max && media.length + fs.length > max) { cut = media.length + fs.length - max; fs = fs.slice(0, Math.max(0, max - media.length)); }
     foot(`<button class="btn" disabled>Открываю файлы…</button>`);
     const got = []; try {
-    for (const [i, f] of fs.entries()) { if (fs.length > 1 && screen === was) foot(`<button class="btn" disabled>Открываю файл ${i + 1} из ${fs.length}…</button>`); const m = await addFile(f); m ? (media.push(m), got.push(m)) : bad.push(f.name); }
+    for (const [i, f] of fs.entries()) { if (fs.length > 1 && screen === was) foot(`<button class="btn" disabled>Открываю файл ${i + 1} из ${fs.length}…</button>`); const t0 = performance.now(), m = await addFile(f); dbg(m ? 'file-ok' : 'file-bad', { i, f: fsz(f), ms: Math.round(performance.now() - t0) }); m ? (media.push(m), got.push(m)) : bad.push(f.name); }
     } catch (err) { console.error('files', err); toast(`Не получилось открыть файлы: ${String(err?.message || err).slice(0, 80)}`); }
     e.target.value = ''; touch(); for (const m of got) { if (m.file) keepFile(m.id, m.file); m.file = null; }
+    dbg('files-done', { got: got.length, bad: bad.length, media: media.length, screen, was });
     if (screen !== was) return; done();
     if (cut) toast(`${label}: до ${max} фото и видео. Лишние ${cut} не добавил.`);
     if (bad.length) app.insertAdjacentHTML('beforeend', `<div class="note warn">Не открылось: ${esc(bad.join(', '))}. На айфоне помогает так: Настройки → Камера → Форматы → Наиболее совместимые, и снять заново. Или возьми файл в формате MP4 или JPG.</div>`);
@@ -410,7 +417,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201041');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201047');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -716,6 +723,10 @@ addEventListener('load', async () => {
   sessionStorage.setItem('mkd', id); const d = await mini({ act: 'draft', d: id });
   if (d.idea) { Object.assign(S, { scenes: [], caps: null }); touch(); useIdea(d.idea, false); } else toast(d.error === 'auth' ? POST_ERR.auth : 'Черновик из бота не нашёлся. Напиши идею боту ещё раз.');
 });
+dbg('load', { nav: performance.getEntriesByType?.('navigation')?.[0]?.type || '', ua: navigator.userAgent.slice(0, 160), mids: S.mids?.length || 0, tg: TG()?.version || '', pf: TG()?.platform || '' });
+addEventListener('error', e => dbg('err', { m: String(e.message || '').slice(0, 200), at: `${e.filename || ''}:${e.lineno || ''}`.slice(-60) }));
+addEventListener('unhandledrejection', e => dbg('rej', { m: String(e.reason?.message || e.reason || '').slice(0, 200) }));
+document.addEventListener('visibilitychange', () => dbg('vis', { s: document.visibilityState, screen }));
 // Внутри Telegram утренняя версия 20.12 успевала положить в память большие видео: один раз чистим память, чтобы окно не падало при запуске.
 try { if (INIT() && !localStorage.getItem('mkIdb2')) { localStorage.setItem('mkIdb2', '1'); if (S.mids?.length) { S.mids = []; save(); } dropAll(); } } catch {}
 if (S.mids?.length) restoring = restoreMedia().catch(() => {}).finally(() => { restoring = null; if (['media', 'carousel', 'style'].includes(screen)) restyle(); else if (screen === 'edit') feed(); });
