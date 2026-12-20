@@ -4,9 +4,9 @@
 // так зритель не замечает скачка («jump cut»). Титры из расшифровки, по 2–4 слова, в выбранном стиле.
 // Перебивки: на некоторых фразах на 1–1,5 с вместо лица идёт видео или фото по теме (голос продолжается), с медленным приближением.
 // «Вредное» можно приглушить по цвету. Единый тёплый цвет и затемнение по краям делают лицо и перебивки одной съёмкой.
-import { Player, W, H, drawText, drawCover, wake, words } from './engine.js?v=2612201328';
-import { musicBuffer } from './sound.js?v=2612201328';
-import { joinAudio } from './talk.js?v=2612201328';
+import { Player, W, H, drawText, drawCover, wake, words } from './engine.js?v=2612201339';
+import { musicBuffer } from './sound.js?v=2612201339';
+import { joinAudio } from './talk.js?v=2612201339';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const syl = w => Math.max(1, (w.match(/[аеёиоуыэюяaeiouy]/giu) || []).length) + (/[,.!?…:;]$/.test(w) ? 0.6 : 0);
@@ -57,7 +57,11 @@ export class TalkPlayer extends Player {
     (this.bels || []).forEach(e => { if (e.tagName === 'VIDEO') { e.pause(); e.removeAttribute('src'); e.load(); } });
     this.bels = list.map(b => {
       if (b.kind === 'photo') { const i = new Image(); i.crossOrigin = 'anonymous'; i.decoding = 'async'; i.src = b.src; return i; }
-      const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = b.src; return v;
+      const v = document.createElement('video'); v.crossOrigin = 'anonymous'; v.muted = true; v.playsInline = true; v.preload = 'auto';
+      // фотобанк при первом обращении к файлу иногда отдаёт его целиком, а не частями, и Safari такое не играет:
+      // со второго раза файл уже лежит в ближайшем хранилище и отдаётся как надо, поэтому пробуем ещё два раза
+      let n = 0; v.onerror = () => { if (n++ < 2) setTimeout(() => { if (this.bels?.includes(v)) { v.src = b.src; v.load(); } }, n * 2000); };
+      v.src = b.src; return v;
     });
     const els = this.bels, vids = els.filter(e => e.tagName === 'VIDEO'); if (!vids.length) return;
     (async () => { for (const v of vids) { if (els !== this.bels || this.playing) return; await this.bWarm(v); } if (els === this.bels && !this.playing && this.p && this.tl) this.seek(this.t); })();
