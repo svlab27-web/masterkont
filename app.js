@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612200948';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612200948';
-import { listen, record, browserCanListen } from './voice.js?v=2612200948';
-import { NICHES, IDEAS } from './ideas.js?v=2612200948';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201041';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201041';
+import { listen, record, browserCanListen } from './voice.js?v=2612201041';
+import { NICHES, IDEAS } from './ideas.js?v=2612201041';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -18,10 +18,14 @@ const touch = () => { result = null; S.mids = media.map(m => m.id); save(); }; /
 
 // Фото и видео черновика лежат в памяти браузера (IndexedDB), чтобы после закрытия Мастерконта их не выбирать заново.
 // Никуда не отправляются. Если памяти не хватит, черновик просто останется без них.
+// Внутри Telegram на айфоне окну дают мало памяти: большое видео в IndexedDB его роняло (20.12), поэтому там запоминаем
+// только фото, и всё пишем по одному файлу уже после того, как файлы открыты. Любая заминка базы не держит экран дольше 4 с.
 let dbp;
-const idb = (mode, fn) => (dbp ||= new Promise((ok, no) => { const r = indexedDB.open('masterkont', 1); r.onupgradeneeded = () => r.result.createObjectStore('media', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }))
+const idb = (mode, fn) => (dbp ||= new Promise((ok, no) => { setTimeout(() => no(new Error('idb timeout')), 4000); const r = indexedDB.open('masterkont', 1); r.onupgradeneeded = () => r.result.createObjectStore('media', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }))
   .then(db => new Promise((ok, no) => { const tx = db.transaction('media', mode), r = fn(tx.objectStore('media')); tx.oncomplete = () => ok(r?.result); tx.onerror = tx.onabort = () => no(tx.error); }));
-const keepFile = (id, file) => idb('readwrite', st => st.put({ id, name: file.name, type: file.type, blob: file })).catch(e => console.warn('idb', e?.name));
+const keepable = f => !/video|\.(mov|mp4|m4v|webm)$/i.test(f.type + f.name) ? f.size <= 25 * MB : !INIT() && f.size <= 150 * MB;
+let keepQ = Promise.resolve();
+const keepFile = (id, file) => { if (keepable(file)) keepQ = keepQ.then(() => idb('readwrite', st => st.put({ id, name: file.name, type: file.type, blob: file }))).catch(e => console.warn('idb', e?.name)); };
 const dropFile = id => idb('readwrite', st => st.delete(id)).catch(() => {});
 const dropAll = () => idb('readwrite', st => st.clear()).catch(() => {});
 let restoring = null;
@@ -29,7 +33,10 @@ async function restoreMedia() {
   if (!S.mids?.length || media.length) return;
   let recs = []; try { recs = await idb('readonly', st => st.getAll()) || []; } catch { return; }
   const by = new Map(recs.map(r => [r.id, r])), got = [];
-  for (const id of S.mids) { const r = by.get(id); if (!r) continue; const m = await addFile(new File([r.blob], r.name || 'file', { type: r.type || r.blob.type }), id); if (m) got.push(m); }
+  for (const id of S.mids) {
+    const r = by.get(id); if (!r) continue;
+    if (!keepable({ type: r.type || r.blob?.type || '', name: r.name || '', size: r.blob?.size || 0 })) { dropFile(id); continue; } // видео, сохранённые внутри Telegram до 20.12 днём
+    const m = await addFile(new File([r.blob], r.name || 'file', { type: r.type || r.blob.type }), id); if (m) got.push(m); }
   if (!media.length) media = got; S.mids = media.map(m => m.id); save();
 }
 
@@ -82,7 +89,7 @@ async function addFile(file, keep) { // keep: id файла, который уж
         const { heicTo } = await import('https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/heic-to.min.js'), u = URL.createObjectURL(await heicTo({ blob: file, type: 'image/jpeg', quality: 0.92 }));
         im.src = u; await im.decode(); URL.revokeObjectURL(u);
       }
-      const img = toCanvas(im, im.naturalWidth, im.naturalHeight, 2400); URL.revokeObjectURL(url); if (!keep) keepFile(id, file); return { id, type: 'photo', name: file.name, img };
+      const img = toCanvas(im, im.naturalWidth, im.naturalHeight, 2400); URL.revokeObjectURL(url); return { id, type: 'photo', name: file.name, img, file: keep ? null : file };
     }
     const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
     await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = no; setTimeout(no, 20000); v.load(); });
@@ -91,7 +98,7 @@ async function addFile(file, keep) { // keep: id файла, который уж
     await new Promise(ok => { v.onseeked = ok; v.currentTime = Math.min(1, v.duration * 0.15); setTimeout(ok, 3000); });
     if (v.requestVideoFrameCallback) await new Promise(ok => { v.requestVideoFrameCallback(ok); setTimeout(ok, 400); });
     const poster = toCanvas(v, v.videoWidth, v.videoHeight, 1920), duration = v.duration; v.removeAttribute('src'); v.load();
-    if (!keep) keepFile(id, file); return { id, type: 'video', name: file.name, url, duration, poster };
+    return { id, type: 'video', name: file.name, url, duration, poster, file: keep ? null : file };
   } catch { URL.revokeObjectURL(url); return null; }
 }
 
@@ -121,8 +128,11 @@ function bindFiles(max, label, done) {
     let fs = [...e.target.files], bad = [], cut = 0; if (!fs.length) return; const was = screen;
     if (max && media.length + fs.length > max) { cut = media.length + fs.length - max; fs = fs.slice(0, Math.max(0, max - media.length)); }
     foot(`<button class="btn" disabled>Открываю файлы…</button>`);
-    for (const [i, f] of fs.entries()) { if (fs.length > 1 && screen === was) foot(`<button class="btn" disabled>Открываю файл ${i + 1} из ${fs.length}…</button>`); const m = await addFile(f); m ? media.push(m) : bad.push(f.name); }
-    touch(); if (screen !== was) return; done();
+    const got = []; try {
+    for (const [i, f] of fs.entries()) { if (fs.length > 1 && screen === was) foot(`<button class="btn" disabled>Открываю файл ${i + 1} из ${fs.length}…</button>`); const m = await addFile(f); m ? (media.push(m), got.push(m)) : bad.push(f.name); }
+    } catch (err) { console.error('files', err); toast(`Не получилось открыть файлы: ${String(err?.message || err).slice(0, 80)}`); }
+    e.target.value = ''; touch(); for (const m of got) { if (m.file) keepFile(m.id, m.file); m.file = null; }
+    if (screen !== was) return; done();
     if (cut) toast(`${label}: до ${max} фото и видео. Лишние ${cut} не добавил.`);
     if (bad.length) app.insertAdjacentHTML('beforeend', `<div class="note warn">Не открылось: ${esc(bad.join(', '))}. На айфоне помогает так: Настройки → Камера → Форматы → Наиболее совместимые, и снять заново. Или возьми файл в формате MP4 или JPG.</div>`);
   };
@@ -179,7 +189,7 @@ const V = {
   media() {
     app.innerHTML = `${restoring ? '<p class="note" role="status">Достаю фото и видео черновика…</p>' : ''}<label class="drop">Выбрать фото и видео<span>Можно сразу несколько. Лучше вертикальные, от трёх штук.</span><input type="file" id="fl" accept="image/*,video/*" multiple></label>
     ${thumbs()}
-    <div class="note">${media.length ? 'Порядок здесь такой же, как в ролике. Поменять его можно стрелками, а выбрать фото для конкретного экрана на шаге «Текст на экране».' : 'Файлы остаются на твоём устройстве и никуда не отправляются. Мастерконт запомнит их вместе с черновиком.'}</div>`;
+    <div class="note">${media.length ? `Порядок здесь такой же, как в ролике. Поменять его можно стрелками, а выбрать фото для конкретного экрана на шаге «Текст на экране».${INIT() && media.some(m => m.type === 'video') ? ' Фото Мастерконт запомнит, а видео после закрытия нужно будет выбрать снова.' : ''}` : `Файлы остаются на твоём устройстве и никуда не отправляются. Мастерконт запомнит ${INIT() ? 'фото вместе с черновиком, а видео после закрытия нужно будет выбрать снова' : 'их вместе с черновиком'}.`}</div>`;
     paintThumbs(); bindFiles(0, 'Ролик', () => V.media());
     foot(`<button class="btn" data-act="go" data-v="edit">${media.length ? 'Дальше: монтаж' : 'Продолжить без фото и видео'}</button>`);
   },
@@ -400,7 +410,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612200948');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201041');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -706,6 +716,8 @@ addEventListener('load', async () => {
   sessionStorage.setItem('mkd', id); const d = await mini({ act: 'draft', d: id });
   if (d.idea) { Object.assign(S, { scenes: [], caps: null }); touch(); useIdea(d.idea, false); } else toast(d.error === 'auth' ? POST_ERR.auth : 'Черновик из бота не нашёлся. Напиши идею боту ещё раз.');
 });
+// Внутри Telegram утренняя версия 20.12 успевала положить в память большие видео: один раз чистим память, чтобы окно не падало при запуске.
+try { if (INIT() && !localStorage.getItem('mkIdb2')) { localStorage.setItem('mkIdb2', '1'); if (S.mids?.length) { S.mids = []; save(); } dropAll(); } } catch {}
 if (S.mids?.length) restoring = restoreMedia().catch(() => {}).finally(() => { restoring = null; if (['media', 'carousel', 'style'].includes(screen)) restyle(); else if (screen === 'edit') feed(); });
 go('home'); loadFonts(S).then(() => { if (screen === 'edit') player?.draw(); if (screen === 'carousel') V.carousel(); });
 window.__mk = { get S() { return S; }, get media() { return media; }, get player() { return player; }, get result() { return result; }, go };
