@@ -1,9 +1,9 @@
 // Бот Мастерконта в Telegram. Telegram присылает сюда сообщения; адрес защищён секретным словом BOT_SECRET.
 // Тот же адрес с кодом доступа (заголовок x-mk-code) один раз настраивает бота: адрес, команды, кнопку меню.
 import crypto from 'node:crypto';
-import { askAI } from './_ai.js';
+import { askAI, loadStyle } from './_ai.js';
 import { transcribe } from './_stt.js';
-import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers, stylePath } from './_tg.js';
+import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers } from './_tg.js';
 
 const NAMES = { steps: 'Пошагово', errors: 'Ошибки', myth: 'Миф и правда', story: 'Моя история', answer: 'Ответ на вопрос', before: 'Было и стало' };
 const HOUR = 30, hits = [];
@@ -43,7 +43,7 @@ async function script(chat, src) {
   tg('sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {});
   const first = src.split(/(?<=[.!?])\s+|\n/)[0].slice(0, 120);
   let x;
-  const style = await readJSON(stylePath(chat)); // в личном чате номер чата совпадает с номером человека
+  const style = await loadStyle(String(chat)); // в личном чате номер чата совпадает с номером человека
   try { [x] = await askAI({ mode: 'text', topic: first, said: src.length > first.length + 5 ? src : '', format: 'auto', style }); }
   catch (e) { console.error('ai', e.name, e.message); return say(chat, 'ИИ сейчас не ответил. Попробуй ещё раз через минуту.'); }
   const id = crypto.randomBytes(9).toString('base64url');

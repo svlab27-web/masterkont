@@ -1,6 +1,7 @@
 // Общая часть ИИ-помощника: задание для ИИ, языковой стиль автора и разбор ответа. Ею пользуются приложение (ideas.js, style.js) и бот (bot.js).
 // Файл начинается с «_», поэтому Vercel не делает из него отдельный адрес.
 import { studies } from './_pubmed.js';
+import { readJSON, stylePath, owners } from './_tg.js';
 
 export const FORMATS = ['steps', 'errors', 'myth', 'story', 'answer', 'before'];
 // Общие правила для всех авторов. Хуки и приёмы взяты из разбора трендов Reels 19.12.2026 (Quso, OpusClip, Metricool, исследования внимания).
@@ -43,6 +44,14 @@ export function cleanStyle(s = {}, keep = {}) {
   if (keep.causes) out.causes = true;
   if (keep.science) out.science = true;
   return out;
+}
+// Стиль человека из хранилища. У владельца бота есть стиль по умолчанию в закрытой настройке MK_OWNER_STYLE (JSON),
+// он действует, пока владелец не сохранил свой. {off: true} в хранилище значит «стиль удалён».
+export const ownerStyle = uid => { try { const s = uid && uid === owners()[0] && JSON.parse(process.env.MK_OWNER_STYLE || 'null'); return s ? cleanStyle(s, s) : null; } catch { return null; } };
+export async function loadStyle(uid) {
+  if (!uid) return null;
+  const st = await readJSON(stylePath(uid));
+  return st?.off ? null : st || ownerStyle(uid);
 }
 export const hasStyle = st => !!st && !!(st.tone || st.words || st.avoid || st.sample || st.address === 'вы' || st.gender || st.causes || st.science);
 function styleBlock(st) {
