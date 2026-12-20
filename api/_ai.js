@@ -5,7 +5,7 @@ import { readJSON, stylePath, owners } from './_tg.js';
 
 export const FORMATS = ['steps', 'errors', 'myth', 'story', 'answer', 'before'];
 // Общие правила для всех авторов. Хуки и приёмы взяты из разбора трендов Reels 19.12.2026 (Quso, OpusClip, Metricool, исследования внимания).
-export const SYSTEM = `Ты редактор коротких роликов и каруселей для экспертов и предпринимателей. Пишешь по-русски, к зрителю обращаешься на «ты», если ниже в стиле автора не сказано иначе.
+export const SYSTEM = `Ты редактор коротких роликов и каруселей для экспертов и предпринимателей. Пишешь по-русски, к зрителю обращаешься на «ты».
 Верни только JSON вида {"ideas":[{"format":"steps","topic":"...","hook":"...","lines":["..."],"cta":"...","sources":["12345678"]}]}.
 Поля:
 - format: steps (по шагам), errors (ошибки), myth (миф и правда), story (история), answer (ответ на вопрос), before (было и стало).
@@ -20,7 +20,7 @@ export const SYSTEM = `Ты редактор коротких роликов и 
 - Без машинных и шаблонных слов: «уникальный», «эффективный», «важно отметить», «важно понимать», «давай разберёмся», «в современном мире», «в мире, где», «не секрет, что», «ключ к», «раскрыть потенциал», «погрузиться», «путешествие», «трансформация», «секрет успеха», «это не просто…, а…».
 - Без длинных тире, эмодзи, хештегов, иностранных слов и канцелярита.
 Первая фраза (hook):
-- Одна мысль. Цепляет сильнее всего: результат или цифра (только если они есть в мыслях автора), ошибка, из-за которой зритель что-то теряет, честное признание, спор с популярным советом, точный вопрос «почему».
+- Одна мысль, и из неё понятно, о чём ролик: в ней есть предмет разговора, например сладкое, соки, вода, клиенты. Цепляет сильнее всего: результат или цифра (только если они есть в мыслях автора), ошибка, из-за которой зритель что-то теряет, честное признание, спор с популярным советом, точный вопрос «почему».
 - Не начинай с регалий и опыта автора, с команд вроде «Стоп!» и «Сохрани!», не запугивай.
 - Обещает только то, что есть в слайдах, и это обещание выполняется уже в первых двух слайдах. Сроки, числа и результаты, которых нет в слайдах, не называй.
 Слайды и призыв:
@@ -76,12 +76,12 @@ async function chat(messages, { json = true, max = 3000, temperature = 0.9, time
   return (await r.json()).choices[0].message.content;
 }
 
-// Поисковый запрос для PubMed: тема по-английски, несколько слов. Сбой не страшен: тогда факты помечаются «(проверить)».
+// Запросы для PubMed: тема по-английски. Сбой не страшен: тогда факты помечаются «(проверить)».
 async function pubmedQuery(topic, said) {
   try {
-    const q = await chat([{ role: 'system', content: 'Ты составляешь запрос для поиска научных статей в PubMed. Верни только 2–5 английских ключевых слов через пробел, без кавычек, скобок и операторов.' }, { role: 'user', content: `<данные>\n${topic}\n${said.slice(0, 600)}\n</данные>` }], { json: false, max: 40, temperature: 0, timeout: 12000 });
-    return String(q).replace(/[^A-Za-z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
-  } catch (e) { console.error('pubmed query', e.message); return ''; }
+    const q = JSON.parse(await chat([{ role: 'system', content: 'Ты подбираешь запросы для поиска научных статей в PubMed по теме короткого ролика о здоровье. Верни только JSON {"queries":["...","..."]}: два запроса по 2–3 английских слова в научных терминах, без кавычек и операторов. Первый точный, второй шире. Пример: тема «почему после обеда клонит в сон» → ["postprandial sleepiness","meal composition alertness"].' }, { role: 'user', content: `<данные>\n${topic}\n${said.slice(0, 600)}\n</данные>` }], { max: 80, temperature: 0, timeout: 12000 })).queries;
+    return Array.isArray(q) ? q.slice(0, 2).map(String) : [];
+  } catch (e) { console.error('pubmed query', e.message); return []; }
 }
 
 // Научная сверка для авторов с особым правилом science: каждое утверждение о теле, здоровье и цифрах сверяется с аннотациями.
@@ -116,12 +116,13 @@ async function verify(idea, found) {
 export async function askAI({ mode, niche, topic, said, format, seen, style } = {}) {
   const text = mode === 'text'; niche = clean(niche, 200); topic = clean(topic, 120); said = keepLines(said, 3000);
   let found = [];
-  if (text && style?.science) { const q = await pubmedQuery(topic, said); if (q) found = await studies(q); }
+  if (text && style?.science) { const q = await pubmedQuery(topic, said); if (q.length) found = await studies(q); }
   const lit = found.length ? `\n<исследования>\n${found.map(s => `[${s.pmid}] ${s.title} (${s.year}). ${s.abstract}`).join('\n\n')}\n</исследования>` : '';
   const data = `<данные>\n${niche ? `О чём блог и для кого: ${niche}\n` : ''}${topic ? `Тема: ${topic}\n` : ''}${said ? `Мысли автора: ${said}\n` : ''}</данные>${lit}`;
   const how = FORMATS.includes(format) ? `в формате ${format}` : format === 'auto' ? 'в том формате, который лучше подходит к этим мыслям' : 'в формате answer';
   const ask = text ? `Составь один сценарий на эту тему ${how}. Сохрани мысли автора и порядок, убери лишние слова, недостающее дополни.` : `Придумай 4 разные идеи для этого блога. Форматы не повторяй. Бери конкретные ситуации и вопросы этих людей, а не общие слова.${seen?.length ? ` Эти темы уже были, предложи другие: ${seen.slice(0, 20).map(x => clean(x, 80)).join('; ')}.` : ''}`;
-  const out = await chat([{ role: 'system', content: SYSTEM + styleBlock(style) }, { role: 'user', content: `${ask}\n${data}` }], { timeout: found.length ? 38000 : 50000 });
+  const sys = style?.address === 'вы' ? SYSTEM.replace('к зрителю обращаешься на «ты».', 'к зрителю обращаешься на «вы»: все глаголы и местоимения к зрителю на «вы», ни одного «ты» («попробуйте», «у вас», а не «попробуй», «у тебя»).') : SYSTEM;
+  const out = await chat([{ role: 'system', content: sys + styleBlock(style) }, { role: 'user', content: `${ask}\n${data}` }], { timeout: found.length ? 38000 : 50000 });
   const list = JSON.parse(out).ideas;
   const ideas = list.map(x => {
     const used = new Set((Array.isArray(x.sources) ? x.sources : []).map(s => String(s).replace(/\D/g, '')));
