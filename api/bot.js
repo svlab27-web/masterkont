@@ -56,7 +56,7 @@ ${NAMES[x.format] || ''}
 
 ${lines}
 
-Призыв: ${esc(x.cta)}${x.body.includes('…') ? '\n\nВместо многоточий впиши своё в Мастерконте.' : ''}${/\(проверить\)/.test(x.hook + x.body + x.cta) ? '\n\nПометка «(проверить)»: факт без подтверждения. Проверь его или убери перед публикацией.' : ''}${x.sources?.length ? `\n\nИсточники:\n${x.sources.map(s => `• ${esc(s.title)} (${esc(s.year)}) https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`).join('\n')}` : ''}`,
+Призыв: ${esc(x.cta)}${x.body.includes('…') ? '\n\nВместо многоточий впиши своё в Мастерконте.' : ''}${x.check?.length ? `\n\nПроверь перед публикацией, подтверждения я не нашёл:\n${x.check.map(c => `• ${esc(c)}`).join('\n')}` : ''}${x.sources?.length ? `\n\nИсточники:\n${x.sources.map(s => `• ${esc(s.title)} (${esc(s.year)}) https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`).join('\n')}` : ''}`,
   [[{ text: 'Открыть в Мастерконте', web_app: { url: `${PAGES}?d=${id}` } }], [{ text: 'Другой вариант', callback_data: `again:${id}` }]]);
 }
 

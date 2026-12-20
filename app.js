@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612200847';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612200847';
-import { listen, record, browserCanListen } from './voice.js?v=2612200847';
-import { NICHES, IDEAS } from './ideas.js?v=2612200847';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612200902';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612200902';
+import { listen, record, browserCanListen } from './voice.js?v=2612200902';
+import { NICHES, IDEAS } from './ideas.js?v=2612200902';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -10,7 +10,7 @@ const KEY = 'masterkont1', AI = document.querySelector('meta[name="mk-ai"]')?.co
 const API = AI ? new URL(AI).origin : '', TG = () => window.Telegram?.WebApp, INIT = () => TG()?.initData || ''; // INIT не пустой, только если Мастерконт открыт из бота
 const sure = t => INIT() && TG().showConfirm ? new Promise(r => TG().showConfirm(t, r)) : Promise.resolve(confirm(t)); // в Telegram обычное окно подтверждения может не появиться
 const mini = async body => { const r = await fetch(API + '/api/mini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, init: INIT() }) }); const d = await r.json().catch(() => ({ error: 'net' })); return r.ok ? d : { error: d.error || 'net' }; };
-const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], tonePosts: '', toneAns: [], toneOn: false };
+const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], check: [], tonePosts: '', toneAns: [], toneOn: false };
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false;
@@ -81,7 +81,7 @@ async function addFile(file) {
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
 const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи', tone: 'Языковой стиль' };
-const srcBox = () => S.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${S.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '';
+const srcBox = () => (S.check?.length ? `<div class="note warn"><b>Проверь перед публикацией</b><ul style="margin:6px 0 0;padding-left:20px">${S.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Подтверждения этому я не нашёл. Проверь или убери из текста.</p></div>` : '') + (S.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${S.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '');
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
@@ -292,7 +292,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612200847');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612200902');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -348,8 +348,8 @@ const slidesme = () => sendSlides(false), slideschan = () => sendSlides(true);
 /* ---------- идеи ---------- */
 async function useIdea(x, ask = true) {
   if (ask && S.body.trim() && S.body.trim() !== x.body && !(await sure('Заменить текст, который уже записан?'))) return;
-  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [] }); save(); go('idea');
-  toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : /\(проверить\)/.test(x.hook + x.body + x.cta) ? 'Готово. Факт с пометкой «(проверить)» проверь или убери.' : 'Готово. Поменяй текст под себя.');
+  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [] }); save(); go('idea');
+  toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
 const AI_ERR = { limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
 const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
@@ -496,7 +496,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden || !e
 
 const A = {
   go, play: () => player.playing ? player.stop() : player.play(),
-  async start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null, sources: [] }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
+  async start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null, sources: [], check: [] }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
   niche(v) { S.niche = v; save(); const y = scrollY; V.ideas(); scrollTo(0, y); },
   take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
   async invent() { if (!S.blog.trim()) return toast('Напиши, о чём твой блог'); const r = await ask({ mode: 'ideas', niche: S.blog, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
@@ -509,7 +509,7 @@ const A = {
   build() {
     if (!S.topic.trim()) return toast('Напиши, о чём ролик'); if (!bodyLines().length) return toast('Добавь хотя бы одну строку: о чём расскажем');
     if (S.ownHook?.trim()) S.hook = S.ownHook.trim(); else if (!hooks().includes(S.hook)) S.hook = hooks()[0];
-    makeScenes(); go('text'); if (S.scenes.some(s => s.text.includes('…'))) toast('В тексте остались многоточия. Впиши вместо них своё.'); else if (S.scenes.some(s => s.text.includes('(проверить)'))) toast('Есть пометка «(проверить)». Проверь факт или убери его.');
+    makeScenes(); go('text'); if (S.scenes.some(s => s.text.includes('…'))) toast('В тексте остались многоточия. Впиши вместо них своё.'); else if (S.check?.length) toast('Не забудь проверить факты из списка на экране «Тема».');
   },
   hl(v) { const [i, k] = v.split(',').map(Number), h = S.scenes[i].hl; S.scenes[i].hl = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; touch(); $('#ws' + i).innerHTML = chips(i); },
   del(v) { S.scenes.splice(+v, 1); S.caps = null; touch(); V.text(); },
