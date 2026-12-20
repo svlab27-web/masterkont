@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { askAI, loadStyle } from './_ai.js';
 import { transcribe } from './_stt.js';
-import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers } from './_tg.js';
+import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers, saveDraft, draftUrl } from './_tg.js';
 
 const NAMES = { steps: 'Пошагово', errors: 'Ошибки', myth: 'Миф и правда', story: 'Моя история', answer: 'Ответ на вопрос', before: 'Было и стало' };
 const HOUR = 30, hits = [];
@@ -46,8 +46,7 @@ async function script(chat, src) {
   const style = await loadStyle(String(chat)); // в личном чате номер чата совпадает с номером человека
   try { [x] = await askAI({ mode: 'text', topic: first, said: src.length > first.length + 5 ? src : '', format: 'auto', style }); }
   catch (e) { console.error('ai', e.name, e.message); return say(chat, 'ИИ сейчас не ответил. Попробуй ещё раз через минуту.'); }
-  const id = crypto.randomBytes(9).toString('base64url');
-  await writeJSON(`drafts/${id}.json`, { src: src.slice(0, 3000), idea: x, at: new Date().toISOString() }, 7);
+  const id = await saveDraft({ src: src.slice(0, 3000), idea: x });
   const lines = x.body.split('\n').map((l, i) => `${i + 1}. ${esc(l)}`).join('\n');
   await say(chat, `<b>${esc(x.topic)}</b>
 ${NAMES[x.format] || ''}
@@ -57,7 +56,7 @@ ${NAMES[x.format] || ''}
 ${lines}
 
 Призыв: ${esc(x.cta)}${x.body.includes('…') ? '\n\nВместо многоточий впиши своё в Мастерконте.' : ''}${x.check?.length ? `\n\nПроверь перед публикацией, подтверждения я не нашёл:\n${x.check.map(c => `• ${esc(c)}`).join('\n')}` : ''}${x.sources?.length ? `\n\nИсточники:\n${x.sources.map(s => `• ${esc(s.title)} (${esc(s.year)}) https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`).join('\n')}` : ''}`,
-  [[{ text: 'Открыть в Мастерконте', web_app: { url: `${PAGES}?d=${id}` } }], [{ text: 'Другой вариант', callback_data: `again:${id}` }]]);
+  [[{ text: 'Открыть в Мастерконте', web_app: { url: draftUrl(id) } }], [{ text: 'Другой вариант', callback_data: `again:${id}` }]]);
 }
 
 // Запомнить канал, куда публиковать, и сообщить владельцу.

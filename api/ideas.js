@@ -1,6 +1,6 @@
-// Серверная функция (Vercel): просит ИИ придумать идеи и текст для слайдов языковым стилем автора. Ключ живёт только на сервере.
+// Серверная функция (Vercel): просит ИИ придумать идеи, текст для слайдов, сценарий ролика или пост языковым стилем автора. Ключ живёт только на сервере.
 // Переменные окружения: AI_KEY, MK_CODE (код доступа), по желанию AI_URL и AI_MODEL.
-import { askAI, loadStyle } from './_ai.js';
+import { askAI, loadStyle, MODES } from './_ai.js';
 import { who } from './_tg.js';
 const ORIGIN = 'https://svlab27-web.github.io', HOUR = 40, hits = [];
 
@@ -14,11 +14,14 @@ export default async function handler(req, res) {
   if (!AI_KEY || !MK_CODE) return no(503, 'setup');
   const uid = who(req); // код доступа или, внутри Telegram, данные запуска из бота владельца
   if (!uid) return no(401, 'code');
+  // mode: ideas (4 идеи по теме блога niche), text (слайды), scenario (сценарий по кадрам), post (пост для канала): по теме topic и мыслям said.
+  // Без mode, как раньше, это ideas.
+  const b = req.body && typeof req.body === 'object' ? req.body : {}, mode = b.mode || 'ideas';
+  if (!MODES.includes(mode)) return no(400, 'mode');
+  if (mode === 'ideas' ? !String(b.niche ?? '').trim() : !String(b.topic ?? '').trim()) return no(400, 'empty');
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
   if (hits.length >= HOUR) return no(429, 'limit'); hits.push(now);
-  const b = req.body && typeof req.body === 'object' ? req.body : {}, text = b.mode === 'text';
-  if (text ? !String(b.topic ?? '').trim() : !String(b.niche ?? '').trim()) return no(400, 'empty');
   const style = process.env.BLOB_READ_WRITE_TOKEN || globalThis.__mkBlob ? await loadStyle(uid) : null;
-  try { return res.status(200).json({ ideas: await askAI({ mode: text ? 'text' : 'ideas', niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: b.seen, style }) }); }
+  try { return res.status(200).json({ ideas: await askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style }) }); }
   catch (e) { console.error('ai', e.name, e.message); return no(502, 'ai'); }
 }

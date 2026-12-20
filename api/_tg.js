@@ -66,4 +66,13 @@ export async function channelUsers(chatId) {
   for (const x of (await B.list({ prefix: 'channels/' })).blobs) { const c = await readJSON(x.pathname); if (c?.id === chatId) out.push(x.pathname.slice(9, -5)); }
   return out;
 }
+// Настройки человека: {daily, niche, seen}. daily: присылать ли утром идеи на сегодня, niche: о чём блог, seen: недавние темы.
+export const prefsPath = id => `prefs/${id}.json`;
+// Черновик для приложения: идея хранится неделю, кнопка с адресом draftUrl открывает её в Мастерконте.
+export async function saveDraft(data) {
+  const id = crypto.randomBytes(9).toString('base64url');
+  await writeJSON(`drafts/${id}.json`, { ...data, at: new Date().toISOString() }, 7);
+  return id;
+}
+export const draftUrl = id => `${PAGES}?d=${id}`;
 export const postLink = (ch, mid) => ch.username ? `https://t.me/${ch.username}/${mid}` : `https://t.me/c/${String(ch.id).replace(/^-100/, '')}/${mid}`;

@@ -5,7 +5,7 @@ html,body{margin:0;background:#fff;color:var(--ink);font:400 16px/1.45 Onest,sys
 body{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
-header{position:sticky;top:0;z-index:5;background:#fff;display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--soft2)}
+header{position:sticky;top:0;z-index:5;background:#fff;display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--soft2);-webkit-transform:translateZ(0);transform:translateZ(0)}
 header b{display:block;font-weight:700;font-size:17px;line-height:1.2}header span{font-size:13px;color:var(--ink2)}
 #back{font-size:30px;line-height:1;width:44px;height:44px;margin-left:-14px}#back[hidden]{display:none}
 main{flex:1;padding:18px 16px 28px}
@@ -85,3 +85,12 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #toast.on{opacity:1;transform:translate(-50%,0)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .lnk{background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;text-decoration:underline;cursor:pointer}
+.go:disabled{opacity:.5;cursor:default}
+.pals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.pal{min-height:78px;border-radius:14px;padding:10px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;box-shadow:inset 0 0 0 1px rgba(31,42,68,.12)}
+.pal b{font:800 20px/1 Unbounded,Onest,sans-serif;display:flex;align-items:center;gap:6px}.pal b i{width:14px;height:14px;border-radius:50%;display:inline-block}
+.pal span{font-size:12.5px;line-height:1.2;opacity:.92}.pal.on{box-shadow:0 0 0 3px var(--ink)}
+.pvs{display:grid;grid-template-columns:1fr;gap:10px;width:min(100%,calc(46dvh*9/16));margin:0 auto}.pvs.two{grid-template-columns:1fr 1fr;width:min(100%,calc(46dvh*9/8))}
+.pvs canvas{width:100%;aspect-ratio:9/16;border-radius:14px;display:block;background:var(--soft2)}
+.chips.pics{margin-top:8px;align-items:center;gap:6px}.chips.pics .mut{margin-right:2px}.chip.sm{min-height:36px;padding:4px 11px;font-size:14px}
+.sc .h span{display:flex;gap:2px}.sc .h button:disabled{opacity:.3}

@@ -1,8 +1,9 @@
 // Мастерконт внутри Telegram: черновик из бота, подключённый канал, загрузка ролика и публикация в канал,
 // а ещё ролик и слайды карусели «мне в чат»: внутри Telegram кнопки «Сохранить» не работают, из чата файл сохраняется.
+// Текст поста в канал или себе, утренние идеи на сегодня (включить, выключить, о чём блог).
 // Каждый запрос несёт данные запуска из Telegram (init): так сервер знает, что приложение открыл владелец из своего бота.
 import { handleUpload } from '@vercel/blob/client';
-import { tg, checkInit, readJSON, readFile, remove, postLink, ORIGIN, chanPath } from './_tg.js';
+import { tg, checkInit, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
 
 const MB = 1024 * 1024, MAX = 50 * MB, PMAX = 10 * MB; // Telegram: видео от бота до 50 МБ, фото до 10 МБ
 const VIDEO = /^clips\/[\w-]{1,70}\.mp4$/, PHOTO = /^clips\/[\w-]{1,70}\.jpg$/;
@@ -40,7 +41,21 @@ export default async function handler(req, res) {
   }
 
   const user = checkInit(b.init); if (!user) return no(401, 'auth');
-  if (b.act === 'state') { const ch = await readJSON(chanPath(user.id)); return res.status(200).json({ channel: ch ? { title: ch.title } : null }); }
+  if (b.act === 'state') {
+    const [ch, p] = await Promise.all([readJSON(chanPath(user.id)), readJSON(prefsPath(user.id))]);
+    return res.status(200).json({ channel: ch ? { title: ch.title } : null, daily: p ? { on: !!p.daily, niche: p.niche || '' } : null });
+  }
+  // Идеи на сегодня: включить или выключить утреннее сообщение с идеями и запомнить, о чём блог.
+  if (b.act === 'daily') {
+    const old = (await readJSON(prefsPath(user.id))) || {}, on = b.on === true;
+    const niche = b.niche === undefined ? old.niche || '' : String(b.niche ?? '').replace(/\s+/g, ' ').trim();
+    if (niche.length > 200) return no(400, 'long');
+    if (on && !niche) return no(400, 'empty');
+    try { await writeJSON(prefsPath(user.id), { ...old, daily: on, niche }); } catch (e) { console.error('prefs', e.name, e.message); return no(502, 'store'); }
+    return res.status(200).json({ daily: { on, niche } });
+  }
+  // Готовый текст (пост) отдельным сообщением: в канал или себе в чат.
+  if (b.act === 'text') { const out = await sendText(b, user); return res.status(out.c).json(out.body); }
   if (b.act === 'draft') {
     if (!/^[\w-]{8,20}$/.test(String(b.d || ''))) return no(400, 'draft');
     return res.status(200).json({ idea: (await readJSON(`drafts/${b.d}.json`))?.idea || null });
@@ -68,6 +83,18 @@ export default async function handler(req, res) {
 async function note(chat, text) {
   text = String(text ?? '').trim().slice(0, 4000); if (!text) return;
   try { await tg('sendMessage', { chat_id: chat, text }); } catch (e) { console.error('note', e.message); }
+}
+
+// b.to === 'me': текст приходит в личный чат с ботом, иначе публикуется в подключённый канал. Простым текстом, без разметки.
+async function sendText(b, user) {
+  const no = (c, error) => ({ c, body: { error } }), text = String(b.text ?? '').trim();
+  if (!text) return no(400, 'empty');
+  if (text.length > 4096) return no(400, 'long'); // больше одно сообщение Telegram не берёт
+  try {
+    const me = b.to === 'me', ch = me ? { id: user.id } : await readJSON(chanPath(user.id)); if (!ch) return no(409, 'channel');
+    const m = await tg('sendMessage', { chat_id: ch.id, text });
+    return { c: 200, body: me ? { ok: true } : { ok: true, link: postLink(ch, m.message_id), title: ch.title } };
+  } catch (e) { console.error('text', e.name, e.code, e.message); return no(502, why(e)); }
 }
 
 // b.to === 'me': ролик приходит в личный чат с ботом, иначе публикуется в подключённый канал.

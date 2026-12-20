@@ -1,20 +1,60 @@
 // Монтаж: раскладка сцен по времени, рисование кадра, проигрывание и запись готового видео.
-import { fxBuffer, musicBuffer } from './sound.js?v=2612200902';
+import { fxBuffer, musicBuffer } from './sound.js?v=2612200948';
 export const W = 1080, H = 1920;
-const HEAD = 'Unbounded', BODY = 'Onest';
+const BODY = 'Onest'; // мелкие подписи: ник, номер слайда
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = x => 1 - (1 - clamp(x, 0, 1)) ** 3;
 export const words = s => s.trim().split(/\s+/).filter(Boolean);
 
-export async function loadFonts() {
+// Наборы шрифтов: только с кириллицей (проверено по Google Fonts 19.12.2026, все под свободной лицензией OFL).
+export const FONTS = {
+  wide: { n: 'Широкий', head: ['Unbounded', 800], body: ['Onest', 700] },
+  mont: { n: 'Классика', head: ['Montserrat', 900], body: ['Montserrat', 700], css: 'Montserrat:wght@700;900' },
+  tight: { n: 'Строгий', head: ['Inter Tight', 800], body: ['Manrope', 700], css: 'Inter+Tight:wght@800&family=Manrope:wght@700' },
+  narrow: { n: 'Узкий', head: ['Oswald', 700], body: ['Manrope', 700], css: 'Oswald:wght@700&family=Manrope:wght@700' },
+  serif: { n: 'Журнальный', head: ['Playfair Display', 800], body: ['Manrope', 700], css: 'Playfair+Display:wght@800&family=Manrope:wght@700' },
+  bold: { n: 'Ударный', head: ['Dela Gothic One', 400], body: ['Onest', 700], css: 'Dela+Gothic+One' },
+};
+export const fontOf = look => FONTS[look?.font] || FONTS.wide;
+const fam = f => `"${f[0]}"`;
+export async function loadFonts(look) {
+  const F = fontOf(look), id = 'mkf-' + look?.font;
+  if (F.css && !document.getElementById(id)) {
+    const l = Object.assign(document.createElement('link'), { id, rel: 'stylesheet', href: `https://fonts.googleapis.com/css2?family=${F.css}&display=swap` });
+    document.head.append(l); await new Promise(r => { l.onload = l.onerror = r; setTimeout(r, 6000); });
+  }
   const t = 'Текст Aa 123';
-  await Promise.allSettled([`800 80px ${HEAD}`, `600 40px ${BODY}`, `700 60px ${BODY}`].map(f => document.fonts.load(f, t)));
+  await Promise.allSettled([`${F.head[1]} 80px ${fam(F.head)}`, `${F.body[1]} 60px ${fam(F.body)}`, `600 40px ${BODY}`].map(f => document.fonts.load(f, t)));
 }
+const lum = hex => { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
 export function inkOn(hex) { // тёмный или белый текст поверх цвета бренда
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const L = lum(hex);
   return (L + 0.05) / 0.0627 > 1.05 / (L + 0.05) ? '#16203A' : '#FFFFFF';
 }
+
+// Палитры из исследования трендов 19.12.2026, контраст по WCAG проверен. Главное слово на фоне палитры выделяется
+// плашкой цвета acc с текстом on (mode plaque) или цветом самого слова (mode text). Поверх фото и видео всегда плашкой.
+export const PALETTES = {
+  aqua: { n: 'Аква', bg: '#0E2F33', ink: '#F0EEE9', acc: '#85CED1', mode: 'text' },
+  cloud: { n: 'Облако и хурма', bg: '#F0EEE9', ink: '#1C1B1A', acc: '#FF5C34', on: '#1C1B1A', mode: 'plaque' },
+  cobalt: { n: 'Кобальт', bg: '#F7F3EA', ink: '#10131F', acc: '#2340C8', mode: 'text' },
+  energy: { n: 'Энергия', bg: '#1D1440', ink: '#FFFFFF', acc: '#FF5F1F', mode: 'text' },
+  pink: { n: 'Поп-пинк', bg: '#F2B8CF', ink: '#1B2340', acc: '#1B2340', on: '#F2B8CF', mode: 'plaque' },
+  clay: { n: 'Глина', bg: '#EFE6DA', ink: '#2E2A24', acc: '#C28C6E', on: '#2E2A24', mode: 'plaque' },
+  plum: { n: 'Слива и васаби', bg: '#351E28', ink: '#F0EEE9', acc: '#E9F056', mode: 'text' },
+  choco: { n: 'Шоколад и аква', bg: '#3B2418', ink: '#F5EDE3', acc: '#85CED1', mode: 'text' },
+  classic: { n: 'Классика субтитров', bg: '#14161A', ink: '#FFFFFF', acc: '#FFD300', mode: 'text' },
+  graphite: { n: 'Графит', bg: '#101418', ink: '#FFFFFF', acc: '#00C2FF', mode: 'text' },
+  palazzo: { n: 'Палаццо', bg: '#1A3E97', ink: '#FFFFFF', acc: '#FFC24D', mode: 'text' },
+};
+// Свой цвет бренда: как раньше, фон из него, на тёмном цвете плашка белая.
+export function paletteOf(look) {
+  const p = PALETTES[look?.pal];
+  if (p) return { ...p, on: p.on || inkOn(p.acc) };
+  const c = /^#[0-9a-f]{6}$/i.test(look?.color) ? look.color : '#C8E6D0', dark = inkOn(c) === '#FFFFFF';
+  return { own: true, bg: dark ? mix(c, -0.45) : '#16203A', glow: c, ink: '#FFFFFF', acc: dark ? '#FFFFFF' : c, on: dark ? c : inkOn(c), mode: 'plaque', card: c, cardInk: inkOn(c) };
+}
+export const STYLES = [['big', 'Крупно'], ['card', 'Плашка'], ['sub', 'Субтитры'], ['karaoke', 'Караоке'], ['caps', 'Капсом']];
 function mix(hex, k) { // k<0 темнее
   const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
   return `rgb(${c.map(v => Math.round(v * (1 + k))).join(',')})`;
@@ -45,9 +85,10 @@ export function buildTimeline(p, media) {
   }
   const shots = [], used = {}; let m = 0;
   for (const s of scenes) {
-    const n = cnt.get(s) || 1;
+    // pid: фото или видео, выбранное для экрана вручную; '' значит «без фото»; нет или файл не найден: подбирается само
+    const n = cnt.get(s) || 1, pin = s.pid === '' ? null : s.pid ? media.find(x => x.id === s.pid) : undefined;
     for (let i = 0; i < n; i++) {
-      const item = s.role === 'cta' || !media.length ? null : media[m++ % media.length];
+      const item = !media.length ? null : pin !== undefined ? pin : s.role === 'cta' ? null : media[m++ % media.length];
       const d = s.dur / n, sh = { start: s.start + i * d, dur: d, item, offset: 0, close: 0, n: shots.length };
       if (item?.type === 'video') {
         const u = used[item.id] || 0, room = Math.max(0.01, item.duration - d);
@@ -60,10 +101,10 @@ export function buildTimeline(p, media) {
 }
 
 /* ---------- текст ---------- */
-function layout(ctx, list, hl, { font, weight, max, min, width, lines, lh }) {
+function layout(ctx, list, hl, { font, weight, max, min, width, lines, lh, broad }) {
   let size = max, rows, sp;
   for (; ; size -= 4) {
-    ctx.font = `${weight} ${size}px ${font}`; sp = ctx.measureText(' ').width * (font === HEAD ? 0.85 : 1);
+    ctx.font = `${weight} ${size}px ${font}`; sp = ctx.measureText(' ').width * (broad ? 0.85 : 1);
     const gap = i => sp + (hl.includes(i) !== hl.includes(i + 1) ? size * 0.16 : 0); // у подложки оставляем воздух
     rows = [[]]; let x = 0, wide = false;
     list.forEach((w, i) => {
@@ -88,50 +129,53 @@ function layout(ctx, list, hl, { font, weight, max, min, width, lines, lh }) {
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 
 export function drawText(ctx, sc, t, look, box) {
-  // t: секунды от начала сцены; box: {cx, top, bottom, width}
-  const inv = sc.role === 'cta' && inkOn(look.color) === '#FFFFFF'; // тёмный бренд: на финале белая подложка
-  const list = words(sc.text), hl = sc.hl || [], hook = sc.role === 'hook', cta = sc.role === 'cta';
-  const { color } = look, ink = inkOn(color), style = cta ? 'big' : look.style;
-  const head = style !== 'sub';
-  const L = layout(ctx, list, hl, head
-    ? { font: HEAD, weight: 800, max: style === 'card' ? 72 : hook ? 104 : cta ? 88 : 80, min: 40, width: box.width - (style === 'card' ? 120 : 30), lines: hook ? 5 : 6, lh: 1.32 }
-    : { font: BODY, weight: 700, max: hook ? 80 : 66, min: 40, width: box.width - 120, lines: 6, lh: 1.32 });
-  ctx.font = `${head ? 800 : 700} ${L.size}px ${head ? HEAD : BODY}`;
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  const pad = style === 'big' ? 0 : 56, bh = L.h + pad * 2;
-  let y0 = look.pos === 'top' ? box.top : look.pos === 'low' ? box.bottom - bh : (box.top + box.bottom - bh) / 2;
-  if (cta) y0 = (box.top + box.bottom - bh) / 2;
-  const left = style === 'card' ? box.cx - box.width / 2 : null;
+  // t: секунды от начала сцены; box: {cx, top, bottom, width, bare}; bare: под текстом фон палитры, а не фото или видео
+  const P = paletteOf(look), F = fontOf(look), bare = !!box.bare, hook = sc.role === 'hook', cta = sc.role === 'cta';
+  const style = cta ? (look.style === 'caps' ? 'caps' : 'big') : STYLES.some(s => s[0] === look.style) ? look.style : 'big';
+  const caps = style === 'caps', kar = style === 'karaoke', card = style === 'card', boxed = card || style === 'sub', head = !['sub', 'karaoke'].includes(style), f = head ? F.head : F.body;
+  const list = words(caps ? sc.text.toLocaleUpperCase('ru') : sc.text), hl = sc.hl || [];
+  const L = layout(ctx, list, hl, { font: fam(f), weight: f[1], broad: f[0] === 'Unbounded', min: 40, lh: caps ? 1.14 : 1.32, lines: caps ? 4 : kar ? 3 : hook ? 5 : 6,
+    max: caps ? (hook ? 150 : 128) : card ? 72 : kar ? 76 : !head ? (hook ? 80 : 66) : hook ? 104 : cta ? 88 : 80, width: box.width - (boxed || kar ? 120 : 30) });
+  const cardBg = P.own ? P.card : P.bg, cardInk = P.own ? P.cardInk : P.ink, ink = card ? cardInk : bare ? P.ink : '#fff';
+  // главное слово: плашкой (bg) или цветом самого слова (только fg)
+  const mark = card ? (P.own ? { bg: cardInk, fg: P.card } : P.mode === 'plaque' ? { bg: P.acc, fg: P.on } : { fg: P.acc })
+    : bare && style !== 'sub' && P.mode === 'text' ? { fg: P.acc } : { bg: P.acc, fg: P.on };
+  const pop = bare || lum(P.acc) >= 0.2 ? P.acc : '#FFD300'; // караоке: слово, которое звучит сейчас
+  ctx.font = `${f[1]} ${L.size}px ${fam(f)}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const pad = boxed ? 56 : 0, bh = L.h + pad * 2;
+  const y0 = cta || look.pos === 'mid' || !look.pos ? (box.top + box.bottom - bh) / 2 : look.pos === 'top' ? box.top : box.bottom - bh;
+  const left = card ? box.cx - box.width / 2 : null;
   const step = Math.min(0.17, (sc.dur * 0.45) / Math.max(1, list.length));
-  if (style !== 'big') {
-    const a = ease(t / 0.25), bw = style === 'card' ? box.width : L.w + pad * 2;
+  if (boxed) {
+    const a = ease(t / 0.25), bw = card ? box.width : L.w + pad * 2;
     ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - a) * 40);
     ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
-    ctx.fillStyle = style === 'card' ? color : 'rgba(16,24,44,.82)';
+    ctx.fillStyle = card ? cardBg : 'rgba(16,24,44,.82)';
     rr(ctx, box.cx - bw / 2, y0, bw, bh, 34); ctx.fill(); ctx.restore();
   }
+  const now = kar && t < 50 ? Math.floor(clamp(t / Math.max(0.5, sc.dur * 0.92), 0, 0.999) * list.length) : -1;
   L.rows.forEach((row, r) => {
     const x0 = left !== null ? left + 60 : box.cx - row.width / 2, cy = y0 + pad + (r + 0.5) * L.rh;
     // подложка под главными словами: соседние слова держим на одной подложке
-    for (let i = 0; i < row.length; i++) if (row[i].hl) {
+    if (mark.bg && !kar) for (let i = 0; i < row.length; i++) if (row[i].hl) {
       let j = i; while (row[j + 1]?.hl) j++;
       const a = ease((t - 0.1 - row[i].i * step) / 0.22);
       if (a > 0) {
         const x = x0 + row[i].x - L.size * 0.17, w = row[j].x + row[j].ww - row[i].x + L.size * 0.34, h = L.size * 1.22;
-        ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = style === 'card' ? ink : inv ? '#fff' : color;
+        ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = mark.bg;
         rr(ctx, x, cy - h / 2, w * (0.3 + 0.7 * a), h, L.size * 0.2); ctx.fill(); ctx.restore();
       }
       i = j;
     }
     row.forEach(q => {
-      const a = ease((t - 0.1 - q.i * step) / 0.25); if (a <= 0) return;
-      ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - a) * 26);
-      if (q.hl) ctx.fillStyle = style === 'card' || inv ? color : ink;
-      else {
-        ctx.fillStyle = style === 'card' ? ink : '#fff';
-        if (style === 'big') { ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 4; }
-      }
-      ctx.fillText(q.w, x0 + q.x, cy + L.size * 0.03); ctx.restore();
+      const a = kar ? ease(t / 0.2) : ease((t - 0.1 - q.i * step) / 0.25); if (a <= 0) return;
+      const x = x0 + q.x, y = cy + L.size * 0.03, hot = kar ? q.i === now || (now < 0 && q.hl) : q.hl;
+      ctx.save(); ctx.globalAlpha = a; if (!kar) ctx.translate(0, (1 - a) * 26);
+      if (kar && q.i === now) { ctx.translate(x + q.ww / 2, y); ctx.scale(1.05, 1.05); ctx.translate(-x - q.ww / 2, -y); }
+      if (kar && !bare) { ctx.lineJoin = 'round'; ctx.lineWidth = L.size * 0.16; ctx.strokeStyle = 'rgba(0,0,0,.92)'; ctx.strokeText(q.w, x, y); }
+      else if (!bare && !boxed && !(hot && mark.bg)) { ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 4; }
+      ctx.fillStyle = kar ? (hot ? pop : ink) : hot ? mark.fg : ink;
+      ctx.fillText(q.w, x, y); ctx.restore();
     });
   });
   return { y0, bh };
@@ -139,11 +183,11 @@ export function drawText(ctx, sc, t, look, box) {
 
 /* ---------- картинка ---------- */
 const tiny = document.createElement('canvas'); tiny.width = 36; tiny.height = 64;
-export function brandBg(ctx, w, h, color, t = 0) {
-  const base = inkOn(color) === '#FFFFFF' ? mix(color, -0.45) : '#16203A';
-  ctx.fillStyle = base; ctx.fillRect(0, 0, w, h);
+export function brandBg(ctx, w, h, look, t = 0) {
+  const P = paletteOf(look), glow = P.own ? P.glow : P.acc;
+  ctx.fillStyle = P.bg; ctx.fillRect(0, 0, w, h);
   const g = ctx.createRadialGradient(w * (0.5 + 0.18 * Math.sin(t * 0.5)), h * (0.38 + 0.06 * Math.cos(t * 0.4)), 40, w / 2, h * 0.45, h * 0.62);
-  g.addColorStop(0, color + '66'); g.addColorStop(1, color + '00'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  g.addColorStop(0, glow + (P.own ? '66' : '30')); g.addColorStop(1, glow + '00'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
 }
 export function drawCover(ctx, src, sw, sh, w, h, zoom = 1, pan = 0) {
   if (sw / sh > 1.15) { // горизонтальный кадр: целиком по ширине, фон размыт
@@ -159,7 +203,7 @@ export function drawCover(ctx, src, sw, sh, w, h, zoom = 1, pan = 0) {
 }
 function drawShot(ctx, sh, t, look, vids) {
   const p = clamp((t - sh.start) / sh.dur, 0, 1.2), it = sh.item;
-  if (!it) return brandBg(ctx, W, H, look.color, t);
+  if (!it) return brandBg(ctx, W, H, look, t);
   const dir = sh.n % 2 ? 1 : -1, v = vids?.[sh.n];
   if (it.type === 'video') {
     const ok = v && v.readyState >= 2 && v.videoWidth;
@@ -182,13 +226,13 @@ export function drawFrame(ctx, tl, t, look, vids) {
   } else drawShot(ctx, sh, t, look, vids);
   ctx.restore();
   const sc = tl.scenes.findLast(s => s.start <= t + 1e-4) || tl.scenes[0];
-  if (sh.item && look.style === 'big') {
+  if (sh.item && ['big', 'caps'].includes(look.style)) {
     const a = look.pos === 'low' ? [0.45, 0.85] : look.pos === 'top' ? [0, 0.5] : [0.2, 0.75], g = ctx.createLinearGradient(0, H * a[0], 0, H * a[1]);
     g.addColorStop(0, look.pos === 'top' ? 'rgba(10,16,32,.5)' : 'rgba(10,16,32,0)'); g.addColorStop(0.5, 'rgba(10,16,32,.42)'); g.addColorStop(1, look.pos === 'low' ? 'rgba(10,16,32,.5)' : 'rgba(10,16,32,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
-  // сверху и снизу оставляем место под кнопки соцсетей
-  drawText(ctx, sc, t - sc.start, look, { cx: W / 2 - (look.pos === 'low' && sc.role !== 'cta' ? 30 : 0), top: H * 0.15, bottom: H * 0.74, width: 880 });
+  // безопасная зона Reels: сверху 270 px и снизу 672 px закрывают кнопки и подпись соцсети, справа колонка кнопок
+  drawText(ctx, sc, t - sc.start, look, { cx: W / 2 - (look.pos === 'low' && sc.role !== 'cta' ? 30 : 0), top: 270, bottom: 1250, width: 880, bare: !sh.item });
   if (look.handle) {
     ctx.save(); ctx.font = `600 34px ${BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.92)';
     ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.fillText(look.handle, W / 2, sc.role === 'cta' ? H * 0.8 : H * 0.115); ctx.restore();
@@ -201,12 +245,21 @@ export function drawSlide(ctx, sc, i, n, look, item) {
   if (item) {
     const s = item.type === 'video' ? item.poster : item.img; drawCover(ctx, s, s.width, s.height, w, h, 1.02);
     ctx.fillStyle = 'rgba(10,16,32,.42)'; ctx.fillRect(0, 0, w, h);
-  } else brandBg(ctx, w, h, look.color, i);
-  drawText(ctx, { ...sc, dur: 1 }, 99, look, { cx: w / 2, top: 170, bottom: 1180, width: 900 });
-  ctx.font = `600 32px ${BODY}`; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.92)';
+  } else brandBg(ctx, w, h, look, i);
+  drawText(ctx, { ...sc, dur: 1 }, 99, look, { cx: w / 2, top: 170, bottom: 1180, width: 900, bare: !item });
+  ctx.font = `600 32px ${BODY}`; ctx.textBaseline = 'middle'; ctx.fillStyle = item ? 'rgba(255,255,255,.92)' : paletteOf(look).ink;
   ctx.textAlign = 'left'; ctx.fillText(look.handle || '', 84, 84);
   ctx.textAlign = 'right'; ctx.fillText(`${i + 1} из ${n}`, w - 84, 84);
   if (i < n - 1) ctx.fillText('листай →', w - 84, h - 78);
+}
+
+// Образец для экрана «Стиль»: первая фраза поверх фото или на фоне палитры.
+export function drawSample(ctx, sc, look, item) {
+  if (item) {
+    const s = item.type === 'video' ? item.poster : item.img; drawCover(ctx, s, s.width, s.height, W, H, 1.02);
+    if (['big', 'caps'].includes(look.style)) { ctx.fillStyle = 'rgba(10,16,32,.32)'; ctx.fillRect(0, 0, W, H); }
+  } else brandBg(ctx, W, H, look, 0);
+  drawText(ctx, { ...sc, dur: 1 }, 99, look, { cx: W / 2, top: 270, bottom: 1250, width: 880, bare: !item });
 }
 
 /* ---------- проигрывание и запись ---------- */
