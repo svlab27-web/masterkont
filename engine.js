@@ -1,5 +1,5 @@
 // Монтаж: раскладка сцен по времени, рисование кадра, проигрывание и запись готового видео.
-import { fxBuffer, musicBuffer } from './sound.js?v=2612201339';
+import { fxBuffer, musicBuffer } from './sound.js?v=2612201412';
 export const W = 1080, H = 1920;
 const BODY = 'Onest'; // мелкие подписи: ник, номер слайда
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -62,7 +62,28 @@ function mix(hex, k) { // k<0 темнее
 
 /* ---------- время ---------- */
 export const needTime = (text, role) => Math.max(role === 'hook' ? 2.6 : 2.4, words(text).length * 0.36 + 1.1);
-export function buildTimeline(p, media) {
+
+/* ---------- темп «динамичный»: эффекты расставляются сами, «спокойный» оставляет всё как было ---------- */
+export const dyn = look => look?.pace === 'dyn';
+const FZ = 0.5, LOOP = 0.4, FOOT = 1.16; // стоп-кадр, переход конца в начало (с), сколько видео съедает кадр с ускорением
+// Ускорение и замедление видео: первая половина кадра в 1,6 раза быстрее, к смене кадра плавно до замедленной съёмки.
+export const rampRate = x => x < 0.5 ? 1.6 : x < 0.7 ? 1.6 - (x - 0.5) * 5.5 : 0.5;
+// Сколько секунд исходного видео проходит за dt секунд кадра.
+export function srcDt(sh, dt) {
+  if (!sh.ramp) return dt;
+  const d = sh.dur, x = clamp(dt / d, 0, 1), over = Math.max(0, dt - d) * 0.5;
+  if (x <= 0.5) return 1.6 * x * d;
+  if (x <= 0.7) return d * (0.8 + 1.6 * (x - 0.5) - 2.75 * (x - 0.5) ** 2);
+  return d * (1.01 + 0.5 * (x - 0.7)) + over;
+}
+// Когда появляется первое выделенное слово экрана: на нём резкий наезд (время считаем так же, как в drawText).
+function hitAt(s) {
+  if (!s.hl?.length) return null;
+  const n = words(s.text).length, h = Math.min(...s.hl);
+  return h < n ? s.start + 0.1 + h * Math.min(0.17, (s.dur * 0.45) / Math.max(1, n)) : null;
+}
+// beat: длина доли музыки в секундах; в динамичном темпе экраны и кадры меняются в такт.
+export function buildTimeline(p, media, beat = 0) {
   const sc = p.scenes.filter(s => s.text.trim());
   if (!sc.length) return { total: 0, need: 0, scenes: [], shots: [] };
   const need = sc.map(s => needTime(s.text, s.role)), sum = need.reduce((a, b) => a + b, 0), k = p.target / sum;
@@ -72,30 +93,55 @@ export function buildTimeline(p, media) {
   const kk = bSum ? (p.target - eSum) / bSum : 0;
   let t = 0;
   const scenes = sc.map((s, i) => { const d = need[i] * (edge(s) && bSum ? eK : bSum ? kk : k), r = { ...s, start: t, dur: d }; t += d; return r; });
+  const D = dyn(p), B = D && beat > 0.2 ? beat : 0;
+  // смена экранов в такт музыке: границу сдвигаем к ближайшей доле, если экраны не становятся короче 1,2 с
+  if (B) for (let i = 1; i < scenes.length; i++) {
+    const s = scenes[i], a = scenes[i - 1], end = s.start + s.dur, b = Math.round(s.start / B) * B;
+    if (b - a.start >= 1.2 && end - b >= 1.2) { a.dur = b - a.start; s.start = b; s.dur = end - b; }
+  }
+  // экран пополам: слева «было» (bid), справа «стало» (фото экрана); такой экран не дробим на кадры
+  const split = s => s.role === 'body' && s.bid ? media.find(x => x.id === s.bid) || null : null;
   // кадры: каждой сцене минимум один; лишние материалы и длинные сцены дробим
-  const body = scenes.filter(s => s.role !== 'cta');
+  const body = scenes.filter(s => s.role !== 'cta'), grow = body.filter(s => !split(s));
   const cnt = new Map(body.map(s => [s, 1]));
-  const long = body.reduce((a, s) => a + s.dur, 0);
+  const long = grow.reduce((a, s) => a + s.dur, 0);
   // кадр держим не дольше трёх с половиной секунд, иначе ролик скучнеет
-  const want = media.length ? Math.max(body.length, Math.min(14, Math.max(media.length, Math.ceil(long / 3.5)))) : body.length;
-  for (let n = body.length; n < want; n++) {
-    const s = body.reduce((a, b) => b.dur / cnt.get(b) > a.dur / cnt.get(a) ? b : a);
+  const want = media.length ? Math.max(grow.length, Math.min(14, Math.max(media.length, Math.ceil(long / 3.5)))) : grow.length;
+  for (let n = grow.length; grow.length && n < want; n++) {
+    const s = grow.reduce((a, b) => b.dur / cnt.get(b) > a.dur / cnt.get(a) ? b : a);
     if (s.dur / (cnt.get(s) + 1) < 1.1) break;
     cnt.set(s, cnt.get(s) + 1);
   }
-  const shots = [], used = {}; let m = 0;
+  const shots = [], used = {}; let m = 0, nv = 0;
   for (const s of scenes) {
     // pid: фото или видео, выбранное для экрана вручную; '' значит «без фото»; нет или файл не найден: подбирается само
-    const n = cnt.get(s) || 1, pin = s.pid === '' ? null : s.pid ? media.find(x => x.id === s.pid) : undefined;
+    const n = cnt.get(s) || 1, pin = s.pid === '' ? null : s.pid ? media.find(x => x.id === s.pid) : undefined, before = split(s);
+    // границы кадров внутри экрана; в такт, если кадры не становятся короче 0,7 с
+    const cuts = [s.start];
+    for (let i = 1; i < n; i++) {
+      let x = s.start + i * s.dur / n;
+      if (B) { const b = Math.round(x / B) * B; if (b - cuts.at(-1) >= 0.7 && s.start + s.dur - b >= 0.7) x = b; }
+      cuts.push(x);
+    }
+    cuts.push(s.start + s.dur);
     for (let i = 0; i < n; i++) {
       const item = !media.length ? null : pin !== undefined ? pin : s.role === 'cta' ? null : media[m++ % media.length];
-      const d = s.dur / n, sh = { start: s.start + i * d, dur: d, item, offset: 0, close: 0, n: shots.length };
+      const d = cuts[i + 1] - cuts[i], sh = { start: cuts[i], dur: d, item, offset: 0, close: 0, n: shots.length };
+      if (before) sh.before = before;
       if (item?.type === 'video') {
-        const u = used[item.id] || 0, room = Math.max(0.01, item.duration - d);
-        sh.offset = item.duration > d ? (u % room) : 0; used[item.id] = u + d;
+        // в динамичном темпе каждое второе видео без своего звука ускоряется и замедляется
+        if (D && !p.keep && !before && d >= 1.8 && nv++ % 2 === 0) sh.ramp = true;
+        const need = d * (sh.ramp ? FOOT : 1), u = used[item.id] || 0, room = Math.max(0.01, item.duration - need);
+        sh.offset = item.duration > need ? (u % room) : 0; used[item.id] = u + need;
       } else if (item) { sh.close = (used[item.id] || 0) % 2; used[item.id] = (used[item.id] || 0) + 1; } // повтор фото: крупнее
       shots.push(sh);
     }
+  }
+  // наезд на первом выделенном слове экрана; если в этот момент идёт видео, кадр на полсекунды замирает
+  if (D) for (const s of scenes) {
+    const at = hitAt(s); if (at == null) continue; s.hit = at;
+    const sh = shots.findLast(x => x.start <= at + 1e-4);
+    if (sh?.item?.type === 'video' && !sh.before && at + FZ < sh.start + sh.dur - 0.1) sh.fz = at;
   }
   return { total: t, need: sum, scenes, shots };
 }
@@ -145,7 +191,7 @@ export function drawText(ctx, sc, t, look, box) {
   const pad = boxed ? 56 : 0, bh = L.h + pad * 2;
   const y0 = cta || look.pos === 'mid' || !look.pos ? (box.top + box.bottom - bh) / 2 : look.pos === 'top' ? box.top : box.bottom - bh;
   const left = card ? box.cx - box.width / 2 : null;
-  const step = Math.min(0.17, (sc.dur * 0.45) / Math.max(1, list.length));
+  const step = Math.min(0.17, (sc.dur * 0.45) / Math.max(1, list.length)), bang = dyn(look) && !kar; // bang: слово выпрыгивает крупнее и садится на место
   if (boxed) {
     const a = ease(t / 0.25), bw = card ? box.width : L.w + pad * 2;
     ctx.save(); ctx.globalAlpha = a; ctx.translate(0, (1 - a) * 40);
@@ -168,9 +214,11 @@ export function drawText(ctx, sc, t, look, box) {
       i = j;
     }
     row.forEach(q => {
-      const a = kar ? ease(t / 0.2) : ease((t - 0.1 - q.i * step) / 0.25); if (a <= 0) return;
+      const a = kar ? ease(t / 0.2) : ease((t - 0.1 - q.i * step) / (bang ? 0.14 : 0.25)); if (a <= 0) return;
       const x = x0 + q.x, y = cy + L.size * 0.03, hot = kar ? q.i === now || (now < 0 && q.hl) : q.hl;
-      ctx.save(); ctx.globalAlpha = a; if (!kar) ctx.translate(0, (1 - a) * 26);
+      ctx.save(); ctx.globalAlpha = a;
+      if (bang) { const z = 1 + 0.4 * (1 - a); ctx.translate(x + q.ww / 2, y); ctx.scale(z, z); ctx.translate(-x - q.ww / 2, -y); }
+      else if (!kar) ctx.translate(0, (1 - a) * 26);
       if (kar && q.i === now) { ctx.translate(x + q.ww / 2, y); ctx.scale(1.05, 1.05); ctx.translate(-x - q.ww / 2, -y); }
       if (kar && !bare) { ctx.lineJoin = 'round'; ctx.lineWidth = L.size * 0.16; ctx.strokeStyle = 'rgba(0,0,0,.92)'; ctx.strokeText(q.w, x, y); }
       else if (!bare && !boxed && !(hot && mark.bg)) { ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 4; }
@@ -201,19 +249,69 @@ export function drawCover(ctx, src, sw, sh, w, h, zoom = 1, pan = 0) {
   const x = clamp((w - dw) / 2 + pan * w, w - dw, 0), y = clamp((h - dh) * 0.42, h - dh, 0);
   ctx.drawImage(src, x, y, dw, dh);
 }
+// Проезд по фото в динамичном темпе: от кадра к кадру приближение, сдвиг вправо, отдаление, сдвиг влево.
+function burns(sh, p) {
+  const k = sh.n % 4;
+  return k === 0 ? [1.06 + 0.18 * p, 0] : k === 2 ? [1.24 - 0.18 * p, 0] : [1.18, (k === 1 ? 1 : -1) * (p - 0.5) * 0.1];
+}
+// Стоп-кадр: запоминаем кадр видео в момент наезда и держим его полсекунды, видео под ним идёт дальше.
+function still(v, sh) {
+  const key = sh.n + ':' + sh.fz;
+  if (v._fzN === key && v._fzc) return v._fzc;
+  if (!(v.readyState >= 2 && v.videoWidth && !v.seeking && v.played?.length)) return null; // не игравшее видео Safari отдаёт пустым
+  const c = v._fzc ||= document.createElement('canvas'), k = Math.min(1, 1920 / Math.max(v.videoWidth, v.videoHeight));
+  c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+  v._fzN = key; return c;
+}
+const frozen = (sh, t) => sh.fz != null && t >= sh.fz && t < sh.fz + FZ;
+function paint(ctx, it, v, w, h, z, pan) {
+  if (it.type === 'video') { const ok = v && v.readyState >= 2 && v.videoWidth; ok ? drawCover(ctx, v, v.videoWidth, v.videoHeight, w, h, z) : drawCover(ctx, it.poster, it.poster.width, it.poster.height, w, h, z); }
+  else drawCover(ctx, it.img, it.img.width, it.img.height, w, h, z, pan);
+}
+// Экран пополам: слева «было» (кадр без движения), справа «стало» (фото или видео экрана), между ними белая черта.
+function drawSplit(ctx, sh, t, p, look, vids) {
+  const b = sh.before, bs = b.type === 'video' ? b.poster : b.img, it = sh.item, half = W / 2;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, half, H); ctx.clip(); drawCover(ctx, bs, bs.width, bs.height, half, H, 1.02); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(half, 0, half, H); ctx.clip(); ctx.translate(half, 0);
+  it ? paint(ctx, it, vids?.[sh.n], half, H, it.type === 'video' ? 1.02 : 1.02 + 0.06 * p, 0) : brandBg(ctx, half, H, look, t);
+  ctx.restore(); ctx.fillStyle = '#fff'; ctx.fillRect(half - 3, 0, 6, H);
+}
+function splitTags(ctx, look) {
+  const P = paletteOf(look), F = fontOf(look), y = look.pos === 'top' ? 1140 : 300;
+  ctx.save(); ctx.font = `${F.head[1]} 44px ${fam(F.head)}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  [['БЫЛО', W / 4, 'rgba(16,24,44,.82)', '#fff'], ['СТАЛО', W * 3 / 4, P.acc, P.on]].forEach(([s, x, bg, fg]) => {
+    const w = ctx.measureText(s).width + 56; ctx.fillStyle = bg; rr(ctx, x - w / 2, y, w, 76, 20); ctx.fill(); ctx.fillStyle = fg; ctx.fillText(s, x, y + 40);
+  });
+  ctx.restore();
+}
 function drawShot(ctx, sh, t, look, vids) {
-  const p = clamp((t - sh.start) / sh.dur, 0, 1.2), it = sh.item;
+  const p = clamp((t - sh.start) / sh.dur, 0, 1.2), it = sh.item, D = dyn(look);
+  if (sh.before) return drawSplit(ctx, sh, t, p, look, vids);
   if (!it) return brandBg(ctx, W, H, look, t);
   const dir = sh.n % 2 ? 1 : -1, v = vids?.[sh.n];
   if (it.type === 'video') {
-    const ok = v && v.readyState >= 2 && v.videoWidth;
-    ok ? drawCover(ctx, v, v.videoWidth, v.videoHeight, W, H, 1.02) : drawCover(ctx, it.poster, it.poster.width, it.poster.height, W, H, 1.02);
-  } else drawCover(ctx, it.img, it.img.width, it.img.height, W, H, (sh.close ? 0.3 : 0) + (dir > 0 ? 1.04 + p * 0.1 : 1.14 - p * 0.1), dir * (p - 0.5) * 0.03);
+    const z = D ? 1.02 + 0.05 * p : 1.02, f = D && v && frozen(sh, t) ? still(v, sh) : null;
+    f ? drawCover(ctx, f, f.width, f.height, W, H, z) : paint(ctx, it, v, W, H, z);
+  } else if (D) { const [z, pan] = burns(sh, p); drawCover(ctx, it.img, it.img.width, it.img.height, W, H, (sh.close ? 0.3 : 0) + z, pan); }
+  else drawCover(ctx, it.img, it.img.width, it.img.height, W, H, (sh.close ? 0.3 : 0) + (dir > 0 ? 1.04 + p * 0.1 : 1.14 - p * 0.1), dir * (p - 0.5) * 0.03);
+}
+// Полоса прогресса сверху кадра.
+export function drawBar(ctx, t, total, look) {
+  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(0, 0, W, 12);
+  ctx.fillStyle = paletteOf(look).acc; ctx.fillRect(0, 0, W * clamp(t / total, 0, 1), 12);
 }
 export function drawFrame(ctx, tl, t, look, vids) {
   const i = Math.max(0, tl.shots.findLastIndex(s => s.start <= t + 1e-4)), sh = tl.shots[i], prev = tl.shots[i - 1];
-  const D = 0.3, q = clamp((t - sh.start) / D, 0, 1);
+  const D = 0.3, q = clamp((t - sh.start) / D, 0, 1), fast = dyn(look);
+  const sc = tl.scenes.findLast(s => s.start <= t + 1e-4) || tl.scenes[0];
   ctx.save();
+  if (fast) { // резкий наезд на выделенном слове и удар с лёгкой тряской на смене экрана; текст не трясём
+    let k = 1, sx = 0, sy = 0;
+    if (sc.hit != null && t >= sc.hit) { const d = t - sc.hit; k = d < 0.09 ? 1 + 0.12 * ease(d / 0.09) : 1.12 - 0.04 * clamp((d - 0.09) / 0.5, 0, 1); }
+    const ds = t - sc.start;
+    if (sc !== tl.scenes[0] && ds < 0.28) { const a = 1 - ds / 0.28; sx = 18 * a * Math.sin(ds * 95); sy = 12 * a * Math.cos(ds * 70); k *= 1 + 0.04 * a; }
+    if (k !== 1 || sx || sy) { ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(k, k); ctx.translate(-W / 2, -H / 2); }
+  }
   if (prev && q < 1 && look.trans !== 'none') {
     const e = ease(q);
     if (look.trans === 'slide') {
@@ -225,17 +323,29 @@ export function drawFrame(ctx, tl, t, look, vids) {
     } else { drawShot(ctx, sh, t, look, vids); ctx.fillStyle = `rgba(255,255,255,${(1 - e) * 0.85})`; ctx.fillRect(0, 0, W, H); }
   } else drawShot(ctx, sh, t, look, vids);
   ctx.restore();
-  const sc = tl.scenes.findLast(s => s.start <= t + 1e-4) || tl.scenes[0];
-  if (sh.item && ['big', 'caps'].includes(look.style)) {
+  if (fast && frozen(sh, t)) { // стоп-кадр: цвет приглушается, в первый миг белая вспышка
+    const d = t - sh.fz;
+    ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = 0.7; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    if (d < 0.14) { ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - d / 0.14)})`; ctx.fillRect(0, 0, W, H); }
+  }
+  if ((sh.item || sh.before) && ['big', 'caps'].includes(look.style)) {
     const a = look.pos === 'low' ? [0.45, 0.85] : look.pos === 'top' ? [0, 0.5] : [0.2, 0.75], g = ctx.createLinearGradient(0, H * a[0], 0, H * a[1]);
     g.addColorStop(0, look.pos === 'top' ? 'rgba(10,16,32,.5)' : 'rgba(10,16,32,0)'); g.addColorStop(0.5, 'rgba(10,16,32,.42)'); g.addColorStop(1, look.pos === 'low' ? 'rgba(10,16,32,.5)' : 'rgba(10,16,32,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   }
+  if (sh.before) splitTags(ctx, look);
+  // первый кадр без текста запоминаем: им заканчивается ролик, и при повторе стык не виден
+  if (fast && t < 0.06 && ctx.canvas.width === W) { const c = tl.first ||= Object.assign(document.createElement('canvas'), { width: W, height: H }); c.getContext('2d').drawImage(ctx.canvas, 0, 0); }
   // безопасная зона Reels: сверху 270 px и снизу 672 px закрывают кнопки и подпись соцсети, справа колонка кнопок
   drawText(ctx, sc, t - sc.start, look, { cx: W / 2 - (look.pos === 'low' && sc.role !== 'cta' ? 30 : 0), top: 270, bottom: 1250, width: 880, bare: !sh.item });
   if (look.handle) {
     ctx.save(); ctx.font = `600 34px ${BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.92)';
     ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.fillText(look.handle, W / 2, sc.role === 'cta' ? H * 0.8 : H * 0.115); ctx.restore();
+  }
+  if (fast) {
+    const e = (t - (tl.total - LOOP)) / LOOP; // конец ролика переходит в начало
+    if (e > 0 && tl.first) { ctx.save(); ctx.globalAlpha = clamp(e * e * (3 - 2 * e), 0, 1); ctx.drawImage(tl.first, 0, 0); ctx.restore(); }
+    if (look.bar !== false) drawBar(ctx, t, tl.total, look);
   }
 }
 
@@ -270,6 +380,13 @@ export async function wake(v) {
   try { await Promise.race([v.play(), new Promise(r => setTimeout(r, 4000))]); } catch {} // в режиме экономии заряда запуск могут запретить
   if (!v._on) v.pause(); v.muted = was;
 }
+// Safari: видео, которое ни разу не играло, на первом запуске посреди ролика подвисает на секунду, а кадр отдаёт пустым.
+// Перед проигрыванием и сборкой запускаем такие видео без звука и сразу останавливаем.
+async function warm(v) {
+  const was = v.muted; v.muted = true; v.playsInline = true;
+  try { await Promise.race([v.play(), new Promise(r => setTimeout(r, 3000))]); } catch {}
+  if (!v._on) v.pause(); v.muted = was;
+}
 export class Player {
   constructor(canvas) { this.cv = canvas; this.ctx = canvas.getContext('2d'); this.t = 0; this.vids = {}; this.playing = false; this.ver = 0; }
   set(tl, look, snd) {
@@ -280,7 +397,7 @@ export class Player {
       if (o && o._id === sh.item.id) { v = o; delete old[sh.n]; }
       else { v = document.createElement('video'); v.src = sh.item.url; v.playsInline = true; v.muted = true; v.preload = 'auto'; v._id = sh.item.id; fresh.push([v, sh.offset]); }
       if (Math.abs(v.currentTime - sh.offset) > 0.05) v.currentTime = sh.offset;
-      this.vids[sh.n] = v;
+      v._fzN = null; this.vids[sh.n] = v;
     }
     Object.values(old).forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
     this.seek(this.t);
@@ -291,7 +408,7 @@ export class Player {
   seek(t) {
     if (!this.tl?.total) return;
     this.t = clamp(t, 0, this.tl.total - 0.02); const sh = this.shotAt(this.t), v = this.vids[sh.n], ver = this.ver;
-    if (v && !this.playing) { v.onseeked = () => { if (!this.playing && ver === this.ver) this.draw(); }; v.onloadeddata = v.onseeked; v.currentTime = Math.min(sh.offset + this.t - sh.start, Math.max(0, sh.item.duration - 0.05)); }
+    if (v && !this.playing) { v.onseeked = () => { if (!this.playing && ver === this.ver) this.draw(); }; v.onloadeddata = v.onseeked; v.currentTime = Math.min(sh.offset + srcDt(sh, this.t - sh.start), Math.max(0, sh.item.duration - 0.05)); }
     this.draw(); this.onTime?.(this.t, this.tl.total);
   }
   audio() { this.ac ||= new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 }); return this.ac; }
@@ -303,9 +420,11 @@ export class Player {
     if (keep) for (const v of Object.values(this.vids)) { v.muted = false; const p = v.play(); p?.then(() => { if (!v._on) v.pause(); }).catch(() => {}); }
     const [hb, cb, mb] = await Promise.all([fxBuffer(hook), fxBuffer(cut), music === 'own' ? own : musicBuffer(music)]);
     if (run !== this.ver) return;
+    const cold = Object.values(this.vids).filter(v => !v.played?.length);
+    if (cold.length) { await Promise.all(cold.map(warm)); if (run !== this.ver) return; }
     if (this.t > tl.total - 0.2 || rec) this.t = 0;
     const first = this.shotAt(this.t), fv = this.vids[first.n];
-    for (const sh of tl.shots) { const v = this.vids[sh.n]; if (v) { v._on = false; v.currentTime = sh === first ? Math.min(sh.offset + this.t - sh.start, sh.item.duration - 0.05) : sh.offset; } }
+    for (const sh of tl.shots) { const v = this.vids[sh.n]; if (v) { v._on = false; v.playbackRate = 1; v.currentTime = sh === first ? Math.min(sh.offset + srcDt(sh, this.t - sh.start), sh.item.duration - 0.05) : sh.offset; } }
     if (fv) await new Promise(r => { if (!fv.seeking && fv.readyState >= 2) return r(); fv.onseeked = r; setTimeout(r, 1500); });
     if (run !== this.ver) return;
     const bus = ac.createGain(), lim = ac.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 12; lim.attack.value = 0.002; bus.connect(lim);
@@ -335,7 +454,10 @@ export class Player {
         for (const sh of tl.shots) {
           const v = this.vids[sh.n]; if (!v) continue;
           const near = sh === cur;
-          if (near && !v._on) { v._on = true; v.loop = sh.item.duration < sh.dur; v.play().catch(() => {}); if (this.vg[sh.n]) this.vg[sh.n].gain.setTargetAtTime(1, ac.currentTime, 0.03); }
+          if (near && !v._on) { v._on = true; v._t0 = v.currentTime; v._moved = false; v.loop = sh.item.duration < sh.dur * (sh.ramp ? FOOT : 1); v.play().catch(() => {}); if (this.vg[sh.n]) this.vg[sh.n].gain.setTargetAtTime(1, ac.currentTime, 0.03); }
+          // ускорение и замедление: скорость меняем ступенями по 0,1, чтобы не дёргать видео каждый кадр
+          if (near && sh.ramp && !v._moved && Math.abs(v.currentTime - v._t0) > 0.02) v._moved = true; // скорость меняем, когда видео уже пошло
+          if (near && sh.ramp && v._moved) { const r = Math.round(rampRate((this.t - sh.start) / sh.dur) * 10) / 10; if (Math.abs(v.playbackRate - r) > 0.04) v.playbackRate = r; }
           if (!near && v._on && this.t > sh.start + sh.dur + 0.3) { v._on = false; v.pause(); }
           if (!near && v._on && this.vg[sh.n]) this.vg[sh.n].gain.setTargetAtTime(0, ac.currentTime, 0.04);
         }

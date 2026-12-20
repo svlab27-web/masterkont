@@ -60,8 +60,9 @@ export const MUSIC_LIST = [['none', 'Без музыки'], ['calm', 'Споко
 
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 67]]; // Am7 F C G
+export const BPM = { calm: 84, drive: 116 }; // темп наших ритмов: по нему кадры меняются в такт
 function bed(kind) {
-  const bpm = kind === 'calm' ? 84 : 116, beat = 60 / bpm, bar = beat * 4, len = bar * 4;
+  const bpm = BPM[kind], beat = 60 / bpm, bar = beat * 4, len = bar * 4;
   const c = new OfflineAudioContext(2, Math.round(len * SR), SR);
   const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'calm' ? 1400 : 2600; lp.connect(c.destination);
   const note = (type, f, t, d, v, atk = 0.01) => {

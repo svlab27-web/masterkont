@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201339';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201339';
-import { listen, record, browserCanListen } from './voice.js?v=2612201339';
-import { NICHES, IDEAS } from './ideas.js?v=2612201339';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201412';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612201412';
+import { listen, record, browserCanListen } from './voice.js?v=2612201412';
+import { NICHES, IDEAS } from './ideas.js?v=2612201412';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -10,7 +10,7 @@ const KEY = 'masterkont1', AI = document.querySelector('meta[name="mk-ai"]')?.co
 const API = AI ? new URL(AI).origin : '', TG = () => window.Telegram?.WebApp, INIT = () => TG()?.initData || ''; // INIT не пустой, только если Мастерконт открыт из бота
 const sure = t => INIT() && TG().showConfirm ? new Promise(r => TG().showConfirm(t, r)) : Promise.resolve(confirm(t)); // в Telegram обычное окно подтверждения может не появиться
 const mini = async body => { const r = await fetch(API + '/api/mini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, init: INIT() }) }); const d = await r.json().catch(() => ({ error: 'net' })); return r.ok ? d : { error: d.error || 'net' }; };
-const FRESH = { handle: '', tags: '', color: '#C8E6D0', pal: '', font: 'wide', dest: 'reels', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], check: [], tonePosts: '', toneAns: [], toneOn: false };
+const FRESH = { handle: '', tags: '', color: '#C8E6D0', pal: '', font: 'wide', dest: 'reels', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', pace: 'dyn', bar: true, fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], check: [], tonePosts: '', toneAns: [], toneOn: false };
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false, backTo = 'home';
@@ -165,6 +165,9 @@ function bindFiles(max, label, done) {
 // Фото для экрана или слайда: само (подбирается по порядку), без фото или конкретный файл. Карусель берёт первые 6.
 const picOf = s => s.pid === undefined ? 'auto' : s.pid === '' ? 'none' : media.some(m => m.id === s.pid) ? s.pid : 'auto';
 const picChips = i => media.length ? `<div class="chips pics"><span class="mut">Фото:</span>${[['auto', 'Само'], ['none', 'Без фото'], ...(screen === 'carousel' ? media.slice(0, 6) : media).map((m, k) => [m.id, String(k + 1)])].map(([v, n]) => `<button class="chip sm ${picOf(S.scenes[i]) === v ? 'on' : ''}" data-act="pic" data-v="${i},${v}">${n}</button>`).join('')}</div>` : '';
+// Экран пополам «было / стало»: слева выбранное здесь фото, справа фото экрана из строки «Фото».
+const splitChips = i => { const s = S.scenes[i]; if (s.role !== 'body' || media.length < 2) return ''; const cur = media.some(m => m.id === s.bid) ? s.bid : '';
+  return `<div class="chips pics"><span class="mut">Пополам, слева «было»:</span>${[['', 'Нет'], ...media.map((m, k) => [m.id, String(k + 1)])].map(([v, n]) => `<button class="chip sm ${cur === v ? 'on' : ''}" data-act="bpic" data-v="${i},${v}">${n}</button>`).join('')}</div>${cur ? '<p class="mut tip">Справа будет «стало»: фото из строки «Фото».</p>' : ''}`; };
 const slideItem = (s, i) => { const six = media.slice(0, 6), p = picOf(s); if (p === 'none') return null; if (p !== 'auto') return media.find(m => m.id === p); return s.role === 'cta' || !six.length ? null : six[i % six.length]; };
 const moveBtns = i => { const s = S.scenes[i], b = S.scenes.map((x, k) => x.role === 'body' ? k : -1).filter(k => k >= 0); return s.role === 'body' ? `<span><button data-act="smv" data-v="${i},-1" aria-label="Выше" ${i > b[0] ? '' : 'disabled'}>↑</button><button data-act="smv" data-v="${i},1" aria-label="Ниже" ${i < b.at(-1) ? '' : 'disabled'}>↓</button><button data-act="del" data-v="${i}">Убрать</button></span>` : ''; };
 
@@ -208,7 +211,7 @@ const V = {
   text() {
     app.innerHTML = `<p>Нажми на слово, чтобы выделить его цветом. Нажми ещё раз, чтобы убрать выделение.</p>
     ${S.scenes.map((s, i) => `<div class="sc"><div class="h"><span>Экран ${i + 1}${s.role === 'hook' ? ': первая фраза' : s.role === 'cta' ? ': призыв в конце' : ''}</span>${moveBtns(i)}</div>
-      ${s.shot ? `<p class="mut tip"><b>Снять:</b> ${esc(s.shot)}${s.say ? `<br><b>Сказать:</b> ${esc(s.say)}` : ''}</p>` : ''}${says(`sc-${i}`, `текст экрана ${i + 1}`, `<textarea data-sc="${i}" aria-label="Текст экрана ${i + 1}">${esc(s.text)}</textarea>`)}<div class="ws" id="ws${i}">${chips(i)}</div>${picChips(i)}</div>`).join('')}
+      ${s.shot ? `<p class="mut tip"><b>Снять:</b> ${esc(s.shot)}${s.say ? `<br><b>Сказать:</b> ${esc(s.say)}` : ''}</p>` : ''}${says(`sc-${i}`, `текст экрана ${i + 1}`, `<textarea data-sc="${i}" aria-label="Текст экрана ${i + 1}">${esc(s.text)}</textarea>`)}<div class="ws" id="ws${i}">${chips(i)}</div>${picChips(i)}${splitChips(i)}</div>`).join('')}
     <button class="btn alt wide" data-act="add">Добавить экран</button><div id="len"></div>`;
     lenNote(); foot(`${S.made ? '<button class="btn alt" data-act="go" data-v="edit">К монтажу</button>' : ''}<button class="btn" data-act="go" data-v="media">${S.made ? 'Фото и видео' : 'Дальше: фото и видео'}</button>`);
   },
@@ -332,7 +335,9 @@ function opts() {
     ${S.music === 'own' ? `<label class="drop" style="margin-top:12px;padding:16px">${own ? esc(ownName) : 'Выбрать файл с музыкой'}<span>${own ? 'Нажми, чтобы заменить' : 'Пока файл не выбран, ролик будет без музыки. Бери музыку, на которую у тебя есть права.'}</span><input type="file" id="mu" accept="audio/*"></label>` : ''}
     ${S.music !== 'none' ? `<label class="f" for="vl">Громкость музыки</label><input type="range" id="vl" min="0" max="100" value="${Math.round(S.vol * 100)}">` : ''}
     ${media.some(m => m.type === 'video') ? `<label class="tg"><span>Оставить звук из моих видео</span><input type="checkbox" id="kp" ${S.keep ? 'checked' : ''}></label>` : ''}`;
-  return `<h2>Длина ролика</h2>${sel([[30, '30 секунд'], [35, '35 секунд'], [40, '40 секунд']], S.target, 'target')}<h2>Смена кадров</h2>${sel([['zoom', 'Приближение'], ['slide', 'Сдвиг'], ['flash', 'Вспышка'], ['none', 'Без эффекта']], S.trans, 'trans')}<h2>Палитра</h2>${palRow()}<button class="btn alt wide" style="margin-top:16px" data-act="go" data-v="style">Шрифт, палитра и вид надписей</button>`;
+  const D = S.pace === 'dyn';
+  return `<h2>Темп</h2>${sel([['dyn', 'Динамичный'], ['calm', 'Спокойный']], S.pace, 'pace')}<p class="mut" style="margin-top:8px">${D ? 'Эффекты расставляются сами: наезд на выделенном слове, стоп-кадр на видео, лёгкая тряска при смене экрана, ускорение и замедление видео. Кадры меняются в такт музыке, а конец ролика плавно переходит в начало.' : 'Плавное движение и мягкие переходы, без резких эффектов.'}</p>${D ? `<label class="tg"><span>Полоса прогресса сверху</span><input type="checkbox" id="pb" ${S.bar !== false ? 'checked' : ''}></label>` : ''}
+  <h2>Длина ролика</h2>${sel([[30, '30 секунд'], [35, '35 секунд'], [40, '40 секунд']], S.target, 'target')}<h2>Смена кадров</h2>${sel([['zoom', 'Приближение'], ['slide', 'Сдвиг'], ['flash', 'Вспышка'], ['none', 'Без эффекта']], S.trans, 'trans')}<h2>Палитра</h2>${palRow()}<button class="btn alt wide" style="margin-top:16px" data-act="go" data-v="style">Шрифт, палитра и вид надписей</button>`;
 }
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function mount() {
@@ -342,9 +347,11 @@ function mount() {
   $('#sk').oninput = e => { player.stop(); player.seek(e.target.value / 1000 * player.tl.total); };
   bindOpt(); feed();
 }
-function feed() { player.set(buildTimeline(S, media), { ...S }, { hook: S.fx, cut: S.cut, music: S.music === 'own' && !own ? 'none' : S.music, own, vol: S.vol, keep: S.keep && media.some(m => m.type === 'video') }); }
+const beatOf = () => BPM[S.music] ? 60 / BPM[S.music] : 0; // своя музыка: такт не знаем, кадры не подгоняем
+function feed() { player.set(buildTimeline(S, media, beatOf()), { ...S }, { hook: S.fx, cut: S.cut, music: S.music === 'own' && !own ? 'none' : S.music, own, vol: S.vol, keep: S.keep && media.some(m => m.type === 'video') }); }
 function bindOpt() {
-  const v = $('#vl'), k = $('#kp'), m = $('#mu');
+  const v = $('#vl'), k = $('#kp'), m = $('#mu'), pb = $('#pb');
+  if (pb) pb.onchange = () => { S.bar = pb.checked; touch(); feed(); };
   if (v) v.onchange = () => { S.vol = v.value / 100; touch(); feed(); };
   if (k) k.onchange = () => { S.keep = k.checked; touch(); feed(); };
   if (m) m.onchange = async () => { const f = m.files[0]; if (!f) return; try { own = await player.audio().decodeAudioData(await f.arrayBuffer()); ownName = f.name; touch(); reopt(); feed(); } catch { toast('Этот файл не открылся. Попробуй MP3 или M4A.'); } };
@@ -436,7 +443,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201339');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201412');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -701,6 +708,7 @@ const A = {
   del(v) { S.scenes.splice(+v, 1); S.caps = null; touch(); restyle(); },
   add() { const c = S.scenes.findIndex(s => s.role === 'cta'), s = { role: 'body', text: '', hl: [] }; c < 0 ? S.scenes.push(s) : S.scenes.splice(c, 0, s); touch(); V[screen](); app.querySelector(`[data-sc="${S.scenes.indexOf(s)}"]`).focus(); },
   smv(v) { const [i, d] = v.split(',').map(Number);[S.scenes[i], S.scenes[i + d]] = [S.scenes[i + d], S.scenes[i]]; S.caps = null; touch(); restyle(); },
+  bpic(v) { const [i, id] = v.split(','); S.scenes[+i].bid = id || undefined; touch(); restyle(); },
   pic(v) { const [i, id] = v.split(','); S.scenes[+i].pid = id === 'auto' ? undefined : id === 'none' ? '' : id; touch(); restyle(); },
   mv(v) { const [i, d] = v.split(',').map(Number);[media[i], media[i + d]] = [media[i + d], media[i]]; touch(); restyle(); },
   rm(v) { const [m] = media.splice(+v, 1); if (m.url) URL.revokeObjectURL(m.url); dropFile(m.id); touch(); restyle(); },
@@ -721,13 +729,13 @@ const A = {
     fs.forEach((f, i) => setTimeout(() => dl(f, f.name), i * 350));
   },
 };
-for (const k of ['style', 'pos', 'music', 'trans', 'target']) A[k] = v => { S[k] = k === 'target' ? +v : v; touch(); restyle(); };
+for (const k of ['style', 'pos', 'music', 'trans', 'target', 'pace']) A[k] = v => { S[k] = k === 'target' ? +v : v; touch(); restyle(); };
 async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac = player.audio(); ac.resume(); const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.7; s.buffer = b; s.connect(g); g.connect(ac.destination); s.start(); }
 /* ---------- рилс из видео с разговором ---------- */
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612201339'), TP = () => import('./talkplay.js?v=2612201339');
+const TK = () => import('./talk.js?v=2612201412'), TP = () => import('./talkplay.js?v=2612201412');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -815,7 +823,7 @@ async function tFeed(keepT) {
   if (!plan.ranges.length) return null;
   const caps = captions(TV.isl, plan, Object.fromEntries(TV.isl.map((_, i) => [i, keep[i] ? tCap(i) : ''])));
   await loadFonts(S);
-  tp.set({ url: TV.url, voice: TV.voice, sr: TV.sr, plan, caps, look: { ...S, pos: S.pos || 'low' }, hook: TV.hook ?? TV.ed.hook ?? '', music: TV.music, vol: S.vol, zoom: TV.zoom, grade: TV.grade, broll: tBroll(plan, keep) });
+  tp.set({ url: TV.url, voice: TV.voice, sr: TV.sr, plan, caps, look: { ...S, pos: S.pos || 'low', pace: 'calm' }, hook: TV.hook ?? TV.ed.hook ?? '', music: TV.music, vol: S.vol, zoom: TV.zoom, grade: TV.grade, broll: tBroll(plan, keep) });
   if (keepT != null) tp.seek(keepT);
   const s = $('#tst'); if (s) s.textContent = tStats(plan);
   return plan;
