@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201133';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201133';
-import { listen, record, browserCanListen } from './voice.js?v=2612201133';
-import { NICHES, IDEAS } from './ideas.js?v=2612201133';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201204';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612201204';
+import { listen, record, browserCanListen } from './voice.js?v=2612201204';
+import { NICHES, IDEAS } from './ideas.js?v=2612201204';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -127,7 +127,7 @@ async function addFile(file, keep) { // keep: id файла, который уж
 
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
-const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст' };
+const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст' };
 const srcBox = () => srcOf(S);
 const srcOf = X => (X.check?.length ? `<div class="note warn"><b>Проверь перед публикацией</b><ul style="margin:6px 0 0;padding-left:20px">${X.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Подтверждения этому я не нашёл. Проверь или убери из текста.</p></div>` : '') + (X.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${X.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '');
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
@@ -179,7 +179,7 @@ const V = {
     ${item(can ? 'go' : 'start', 'carousel', SLIDES, 'Карусель', can ? 'Слайды из текста черновика, до 6 фото и видео' : 'До 6 фото и видео, текст на каждом слайде')}
     ${AI ? item('go', 'scenario', FILM, 'Сценарий рилс', 'Что снять в каждом кадре и что сказать') : ''}
     ${item('start', 'new', '▶', 'Рилс из фото и видео', '30–40 секунд с текстом, звуком и музыкой')}
-    <button class="go" disabled><i>${TALK}</i><div><b>Рилс из видео с разговором</b><span>Скоро: титры из твоей речи</span></div></button>
+    ${AI ? item('go', 'talk', TALK, 'Рилс из видео с разговором', 'Говори как есть: уберу паузы и «э-э», добавлю титры') : ''}
     ${item('go', 'style', 'Аа', 'Стиль', `${P ? P.n : 'Свой цвет'}, шрифт «${(FONTS[S.font] || FONTS.wide).n}»`)}
     ${AI ? item('go', 'post', LINES, 'Текст', 'Пост для канала твоим голосом') : ''}
     ${item('go', 'pub', SEND, 'Публикация', 'Канал в Telegram, ролик и карусель')}`;
@@ -230,7 +230,7 @@ const V = {
     <p class="mut" style="text-align:center;margin-top:10px">${Math.round(result.sec)} сек · ${(result.blob.size / 1048576).toFixed(1)} МБ · ${result.mp4 ? 'MP4' : 'WebM'}</p>
     ${result.mp4 ? '' : '<div class="note warn">Этот браузер умеет записывать только WebM, а Instagram его не принимает. Открой Мастерконт в Safari или в свежем Chrome, там получится MP4.</div>'}
     <div id="fix" hidden><h2>Что доработать?</h2><div class="chips"><button class="chip" data-act="go" data-v="text">Текст</button><button class="chip" data-act="go" data-v="media">Фото и видео</button><button class="chip" data-act="fix" data-v="sound">Звук</button><button class="chip" data-act="fix" data-v="look">Длину и смену кадров</button><button class="chip" data-act="go" data-v="style">Стиль надписей</button></div><p class="mut" style="margin-top:10px">Поправь что нужно и нажми «Собрать готовое видео»: остальное останется как было.</p></div>`;
-    foot(`<button class="btn alt" data-act="showfix">На доработку</button><button class="btn" data-act="go" data-v="publish">Утверждаю</button>`);
+    foot(`<button class="btn alt" data-act="${result.talk ? 'go" data-v="talk' : 'showfix'}">На доработку</button><button class="btn" data-act="go" data-v="publish">Утверждаю</button>`);
   },
   publish() {
     if (!S.caps) makeCaps();
@@ -355,10 +355,10 @@ function go(s) {
   if (busy) return;
   if (['ok', 'publish'].includes(s) && !result) s = 'edit';
   if (['style', 'tone'].includes(s) && !['style', 'tone'].includes(screen)) backTo = screen === 'ok' ? 'edit' : screen;
-  earNo(); player?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
-  const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = S.dest === 'carousel' && ['idea', 'carousel'].includes(s) ? `Шаг ${s === 'idea' ? 1 : 2} из 2` : i >= 0 ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
+  earNo(); player?.stop(); tp?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
+  const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = S.dest === 'carousel' && ['idea', 'carousel'].includes(s) ? `Шаг ${s === 'idea' ? 1 : 2} из 2` : i >= 0 && !(result?.talk && ['ok', 'publish'].includes(s)) ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
 }
-$('#back').onclick = () => { if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+$('#back').onclick = () => { if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
 // Safari и Telegram на айфоне и маке (движок WebKit) не слушают настройку сжатия: ролик 35 с в 1080×1920 весит около 67 МБ,
@@ -436,7 +436,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201133');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201204');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -723,11 +723,193 @@ const A = {
 };
 for (const k of ['style', 'pos', 'music', 'trans', 'target']) A[k] = v => { S[k] = k === 'target' ? +v : v; touch(); restyle(); };
 async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac = player.audio(); ac.resume(); const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.7; s.buffer = b; s.connect(g); g.connect(ac.destination); s.start(); }
+/* ---------- рилс из видео с разговором ---------- */
+// Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
+// Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
+// только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
+const TK = () => import('./talk.js?v=2612201204'), TP = () => import('./talkplay.js?v=2612201204');
+const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
+const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
+const TALK_ERR = {
+  long: 'Видео длиннее 3 минут. Сними покороче или обрежь его в галерее.', silent: 'Не слышно речи. Проверь, что микрофон не закрыт, и сними ещё раз.',
+  decode: 'Не получилось достать звук из этого видео. Попробуй снять заново прямо здесь, кнопкой «Снять видео».', big: 'Видео слишком большое. Сними покороче, до 3 минут.',
+  limit: 'Сейчас слишком много записей. Попробуй через минуту.', setup: 'Расшифровка речи ещё настраивается.', code: 'Расшифровка работает, когда Мастерконт открыт из бота или по коду доступа.',
+  net: 'Нет связи с сервером. Проверь интернет и нажми «Попробовать ещё раз».', stt: 'Сервис расшифровки не ответил. Нажми «Попробовать ещё раз».', ai: 'Сервис не ответил. Нажми «Попробовать ещё раз».',
+};
+let TV = null, tp = null; // TV: текущее видео и всё, что о нём узнали; tp: проигрыватель разговорного рилса
+const tErr = c => Object.assign(new Error(c), { code: c });
+const FILL_RE = /(^|[\s,.!?…])(э+(-э+)*|эм+|м+(-м+)*|а+-а+)(?=[\s,.!?…]|$)/giu;
+const capOf = s => String(s || '').replace(FILL_RE, '$1').replace(/^\s*(ну|вот|так|значит)\s*,\s*/i, '').replace(/\s+([,.!?…])/g, '$1').replace(/^[\s,.…]+/, '').replace(/\s{2,}/g, ' ').trim();
+const vidDur = url => new Promise(ok => { const v = document.createElement('video'); v.preload = 'metadata'; v.muted = true; v.src = url; v.onloadedmetadata = () => ok(isFinite(v.duration) ? v.duration : 0); v.onerror = () => ok(0); setTimeout(() => ok(0), 8000); });
+// Расшифровка и решения редактора запоминаются для этого файла: выбрала то же видео снова, и ИИ не спрашиваем ещё раз.
+const TCACHE = 'mkTalk1', tKey = f => `${f.name}|${f.size}`;
+const tCacheGet = k => { try { const c = JSON.parse(localStorage.getItem(TCACHE)); return c?.k === k ? c : null; } catch { return null; } };
+const tCacheSet = (k, d) => { try { localStorage.setItem(TCACHE, JSON.stringify({ k, ...d })); } catch {} };
+async function talkApi(body, json) {
+  let r, d; try { r = await fetch(API + '/api/talk', { method: 'POST', headers: { 'content-type': json ? 'application/json' : 'application/octet-stream', ...auth() }, body }); d = await r.json().catch(() => ({})); } catch { throw tErr('net'); }
+  if (!r.ok) throw tErr(TALK_ERR[d.error] ? d.error : 'stt');
+  return d;
+}
+// Куски речи подряд в одном теле: 4 байта длины заголовка, заголовок JSON, затем звук 16 бит. Длинную речь шлём реже (12 или 8 кГц).
+async function talkBody(x16, isl) {
+  const { resample } = await TK(), sec = isl.reduce((a, it) => a + it.e - it.s + 0.08, 0);
+  const sr = sec <= 125 ? 16000 : sec <= 170 ? 12000 : 8000, x = sr === 16000 ? x16 : await resample(x16, 16000, sr);
+  const parts = [], chunks = []; let o = 0;
+  for (const it of isl) { const a = Math.max(0, Math.round((it.s - 0.03) * sr)), b = Math.min(x.length, Math.round((it.e + 0.05) * sr)); parts.push([o, b - a]); chunks.push(x.subarray(a, b)); o += b - a; }
+  const head = new TextEncoder().encode(JSON.stringify({ sr, parts, at: isl.map(it => [it.s, it.e]) })), out = new Uint8Array(4 + head.length + o * 2), dv = new DataView(out.buffer);
+  dv.setUint32(0, head.length, true); out.set(head, 4); let p = 4 + head.length;
+  for (const c of chunks) for (let i = 0; i < c.length; i++, p += 2) dv.setInt16(p, Math.max(-1, Math.min(1, c[i])) * 32767, true);
+  return out;
+}
+async function talkPick(file) {
+  if (!file) return;
+  if (!/video|\.(mov|mp4|m4v|webm)$/i.test(file.type + file.name)) return toast('Нужно видео.');
+  tp?.free(); if (TV?.url) URL.revokeObjectURL(TV.url);
+  TV = { file, url: URL.createObjectURL(file), stage: 'voice', err: '', mode: 'main', flip: [], capEdit: {}, gap: 0.15, zoom: true, music: 'none', hook: null };
+  dbg('talk-file', { f: fsz(file) }); V.talk(); talkRun();
+}
+async function talkRun() {
+  const run = TV, t0 = performance.now(), ms = () => Math.round(performance.now() - t0);
+  const step = s => { if (TV !== run) throw tErr('stale'); TV.stage = s; TV.err = ''; if (screen === 'talk') V.talk(); };
+  try {
+    const { voiceOf, resample, islands } = await TK();
+    if (!TV.voice) {
+      step('voice');
+      TV.dur = await vidDur(TV.url); if (TV.dur > TALK_MAX + 5) throw tErr('long');
+      let v; try { v = await voiceOf(TV.file, dbg); } catch (e) { throw tErr(e.message === 'big' ? 'big' : 'decode'); }
+      TV.voice = v.x; TV.sr = v.sr; TV.dur ||= v.x.length / v.sr; dbg('talk-voice', { how: v.how, sec: Math.round(TV.dur), ms: ms() });
+    }
+    if (!TV.isl) {
+      step('isl'); await new Promise(r => setTimeout(r, 40)); // дать экрану обновиться
+      TV.x16 = await resample(TV.voice, TV.sr, 16000);
+      const R = islands(TV.x16, 16000); if (!R.islands.length) throw tErr('silent');
+      TV.isl = R.islands; dbg('talk-isl', { n: R.islands.length, hes: R.islands.filter(i => i.hes).length, ms: ms() });
+    }
+    const key = tKey(TV.file), c = tCacheGet(key);
+    if (c && c.n === TV.isl.length) { TV.segs = c.segs; TV.ed = c.ed; }
+    if (!TV.segs) {
+      step('stt');
+      const d = await talkApi(await talkBody(TV.x16, TV.isl));
+      TV.segs = TV.isl.map((it, i) => ({ text: d.segs?.[i]?.text || '', kind: d.segs?.[i]?.kind || 'noise', d: +(it.e - it.s).toFixed(2) }));
+      dbg('talk-stt', { n: TV.segs.length, speech: TV.segs.filter(s => s.kind === 'speech').length, ms: ms() });
+    }
+    if (!TV.ed) {
+      step('edit');
+      TV.ed = await talkApi(JSON.stringify({ act: 'edit', segs: TV.segs, main: 45 }), true);
+      dbg('talk-edit', { keep: TV.ed.keep?.length, main: TV.ed.main?.length, by: TV.ed.by, ms: ms() });
+      tCacheSet(key, { n: TV.isl.length, segs: TV.segs, ed: TV.ed });
+    }
+    TV.x16 = null; step('done');
+  } catch (e) {
+    if (e.code === 'stale') return;
+    if (TV === run) { TV.err = e.code || 'decode'; dbg('talk-err', { c: TV.err, stage: TV.stage, m: String(e.message).slice(0, 60) }); if (screen === 'talk') V.talk(); }
+  }
+}
+// Что оставлено сейчас: основа («главное» или «всё без заминок») плюс фразы, которые человек переключил сам.
+const tKeep = () => { const base = new Set(TV.mode === 'main' ? TV.ed.main : TV.ed.keep); return TV.isl.map((_, i) => base.has(i) !== TV.flip.includes(i)); };
+const tCap = i => TV.capEdit[i] ?? TV.ed.cap?.[i] ?? capOf(TV.segs[i].text);
+async function tFeed(keepT) {
+  const { cutPlan } = await TK(), { captions } = await TP(), keep = tKeep();
+  const plan = cutPlan(TV.isl, keep, { gap: TV.gap, dur: TV.dur });
+  if (!plan.ranges.length) return null;
+  const caps = captions(TV.isl, plan, Object.fromEntries(TV.isl.map((_, i) => [i, keep[i] ? tCap(i) : ''])));
+  await loadFonts(S);
+  tp.set({ url: TV.url, voice: TV.voice, sr: TV.sr, plan, caps, look: { ...S, pos: S.pos || 'low' }, hook: TV.hook ?? TV.ed.hook ?? '', music: TV.music, vol: S.vol, zoom: TV.zoom });
+  if (keepT != null) tp.seek(keepT);
+  const s = $('#tst'); if (s) s.textContent = tStats(plan);
+  return plan;
+}
+function tStats(plan) {
+  const keep = tKeep(), cut = TV.isl.map((_, i) => i).filter(i => !keep[i]), why = {};
+  for (const i of cut) { if (TV.segs[i].kind === 'noise') continue; const w = TV.ed.cut?.find(c => c.i === i)?.why || (TV.ed.keep.includes(i) ? 'второстепенное' : 'лишнее'); why[w] = (why[w] || 0) + 1; }
+  const list = Object.entries(why).map(([w, n]) => `${w}: ${n}`).join(', ');
+  return `Было ${mmss(TV.dur)}, стало ${mmss(plan.total)}.${list ? ` Убрано: ${list}.` : ''} Паузы сжаты.`;
+}
+V.talk = () => {
+  if (!AI) { app.innerHTML = `<div class="note">ИИ-помощник ещё не подключён, без него расшифровать речь не получится.</div>`; return; }
+  if (!TV) {
+    app.innerHTML = `<p>Сними себя и говори как есть. Паузы, «э-э», оговорки и повторы уберу, оставлю главное и добавлю титры из твоих слов.</p>
+    <label class="drop">Снять видео<span>Откроется камера. Держи телефон вертикально, до 3 минут.</span><input type="file" id="tvc" accept="video/*" capture="user"></label>
+    <label class="drop" style="margin-top:12px">Выбрать из галереи<span>Видео до 3 минут, лучше вертикальное.</span><input type="file" id="tvf" accept="video/*"></label>
+    <div class="note">Если фраза не получилась, просто скажи её заново: оставлю последний вариант. Видео остаётся на телефоне, а звук речи уйдёт во внешний ИИ-сервис для расшифровки.</div>`;
+    for (const id of ['tvc', 'tvf']) $('#' + id).onchange = e => { const f = e.target.files[0]; e.target.value = ''; dbg('pick', { screen: 'talk', how: id }); talkPick(f); };
+    return;
+  }
+  if (TV.stage !== 'done') {
+    const at = TSTEPS.findIndex(s => s[0] === TV.stage);
+    app.innerHTML = `<div class="note">${TSTEPS.map(([, n], i) => `<p class="tsp ${i < at ? 'ok' : i === at ? (TV.err ? 'bad' : 'now') : ''}">${i < at ? '✓' : i === at ? (TV.err ? '✕' : '…') : '·'} ${n}</p>`).join('')}</div>
+    ${TV.err ? `<div class="note warn">${TALK_ERR[TV.err] || TALK_ERR.decode}</div><button class="btn wide" data-act="tretry">Попробовать ещё раз</button><button class="btn alt wide" style="margin-top:10px" data-act="tagain">Выбрать другое видео</button>`
+      : `<p class="mut">Обычно это занимает до минуты. Не закрывай Мастерконт.</p>`}`;
+    return;
+  }
+  const keep = tKeep(), rows = TV.isl.map((it, i) => ({ it, i, s: TV.segs[i] })).filter(r => r.s.kind !== 'noise' || keep[r.i]);
+  const why = i => TV.ed.cut?.find(c => c.i === i)?.why || (TV.ed.keep.includes(i) ? 'второстепенное' : 'лишнее');
+  app.innerHTML = `<div class="stage"><canvas id="tcv" width="${W}" height="${H}"></canvas><button class="pl" data-act="tplay" aria-label="Смотреть"><i>▶</i></button></div>
+  <div class="seek"><span id="now">0:00</span><input type="range" id="tsk" min="0" max="1000" value="0" aria-label="Перемотка"><span id="all"></span></div>
+  <p class="mut" id="tst" style="text-align:center;margin-top:8px"></p>
+  <h2>Что оставить</h2><div class="chips">${[['main', 'Главное'], ['all', 'Всё без заминок']].map(([k, n]) => `<button class="chip ${TV.mode === k ? 'on' : ''}" data-act="tmode" data-v="${k}">${n}</button>`).join('')}</div>
+  <p class="mut" style="margin-top:8px">Нажми на кружок, чтобы убрать фразу или вернуть её. Текст титров можно поправить, голос от этого не меняется.</p>
+  <div class="tl">${rows.map(({ it, i, s }) => `<div class="tr${keep[i] ? '' : ' off'}"><button class="tk" data-act="tkeep" data-v="${i}" aria-pressed="${keep[i]}" aria-label="${keep[i] ? 'Убрать фразу' : 'Вернуть фразу'}">${keep[i] ? '✓' : ''}</button><div><span class="tt">${mmss(it.s)}${keep[i] ? '' : ` · ${esc(why(i))}`}</span>${keep[i] ? `<textarea data-tcap="${i}" rows="1" aria-label="Титры фразы">${esc(tCap(i))}</textarea>` : `<p>${esc(s.text || '(без слов)')}</p>`}</div></div>`).join('')}</div>
+  <h2>Заголовок в начале</h2><input id="thook" value="${esc(TV.hook ?? TV.ed.hook ?? '')}" placeholder="Без заголовка" maxlength="60" aria-label="Заголовок в начале ролика">
+  <h2>Паузы между фразами</h2><div class="chips">${TGAPS.map(([v, n]) => `<button class="chip ${String(TV.gap) === v ? 'on' : ''}" data-act="tgap" data-v="${v}">${n}</button>`).join('')}</div>
+  <h2>Музыка под голосом</h2><div class="chips">${MUSIC_LIST.filter(m => m[0] !== 'own').map(([v, n]) => `<button class="chip ${TV.music === v ? 'on' : ''}" data-act="tmusic" data-v="${v}">${n}</button>`).join('')}</div>
+  <label class="row" style="margin-top:14px"><input type="checkbox" id="tzm" ${TV.zoom ? 'checked' : ''} style="flex:0 0 auto;width:22px;height:22px"> <span>Чуть приближать кадр на склейках, чтобы скачок был незаметен</span></label>
+  <button class="btn alt wide" style="margin-top:14px" data-act="go" data-v="style">Стиль надписей</button>
+  <button class="btn alt wide" style="margin-top:10px" data-act="tagain">Выбрать другое видео</button>`;
+  tMount();
+  foot(`<button class="btn" data-act="trender">Собрать готовое видео</button>`);
+};
+async function tMount() {
+  const { TalkPlayer } = await TP(), cv = $('#tcv'); if (!cv) return;
+  if (!tp) { tp = new TalkPlayer(cv); if (player?.ac) tp.ac = player.ac; } else { tp.cv = cv; tp.ctx = cv.getContext('2d'); }
+  tp.onTime = (t, all) => { const s = $('#tsk'); if (!s) return; s.value = t / all * 1000; $('#now').textContent = mmss(t); $('#all').textContent = mmss(all); };
+  tp.onState = on => $('.pl')?.classList.toggle('on', on);
+  $('#tsk').oninput = e => { tp.stop(); tp.seek(e.target.value / 1000 * tp.tl.total); };
+  $('#tzm').onchange = e => { TV.zoom = e.target.checked; tTouch(); };
+  $('#thook').oninput = e => { TV.hook = e.target.value; tTouch(); };
+  await tFeed(tp.t);
+}
+let tTimer; const tTouch = () => { if (result?.talk) { dropResult(); result = null; } clearTimeout(tTimer); tTimer = setTimeout(() => tp && tFeed(tp.t), 250); };
+async function tRender() {
+  if (busy || !tp?.tl?.total) return;
+  if (!Player.mime()) return toast('Этот браузер не умеет записывать видео. Открой в Safari или Chrome.');
+  const scale = baseScale(); busy = true; tp.stop();
+  app.querySelectorAll('.seek, .pl, .tl, .chips, h2, #thook, label.row, .btn.alt, #tst, .mut').forEach(e => e.hidden = true);
+  app.insertAdjacentHTML('beforeend', `<div id="trp"><div class="prog"><i></i></div><p id="pt">Собираю ролик…</p><p class="mut">Не закрывай и не сворачивай экран: сборка идёт столько же, сколько длится ролик.</p></div>`);
+  foot(`<button class="btn alt" data-act="tcancel">Остановить</button>`);
+  tp.onTime = (t, all) => { const b = $('.prog i'); if (b) { b.style.width = t / all * 100 + '%'; $('#pt').textContent = `Собираю ролик: осталось ${Math.max(0, Math.ceil(all - t))} с`; } };
+  let err; const sec = tp.tl.total;
+  try {
+    const r = await tp.record({ scale }), ext = r.mp4 ? 'mp4' : 'webm';
+    if (result?.url) URL.revokeObjectURL(result.url);
+    result = { ...r, sec, talk: true, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) }; S.made = true;
+    const said = TV.isl.map((_, i) => i).filter(i => tKeep()[i]).map(tCap).join(' '), hook = (TV.hook ?? TV.ed.hook ?? '').trim();
+    const tags = words(S.tags.replace(/[,;]/g, ' ')).map(w => '#' + w.replace(/^#+/, '')).filter(w => w.length > 1).slice(0, 5).join(' ');
+    const j = a => a.filter(Boolean).join('\n\n'), short = said.length > 900 ? said.slice(0, said.lastIndexOf(' ', 900)) + '…' : said;
+    S.caps = { ig: j([hook, short, tags]), tt: j([hook, tags]), tg: j([hook, short]) }; save(); keepResult();
+    dbg('talk-render', { sec: Math.round(sec), mb: Math.round(r.blob.size / 1e5) / 10 });
+  } catch (e) { err = e; }
+  busy = false;
+  if (err) { go('talk'); toast(err.message === 'hidden' ? 'Экран был свёрнут, сборка остановилась. Запусти ещё раз.' : err.message === 'cancel' ? 'Сборка остановлена.' : 'Не получилось собрать видео. Попробуй ещё раз.'); }
+  else go('ok');
+}
+Object.assign(A, {
+  tplay: () => tp && (tp.playing ? tp.stop() : tp.play()),
+  tkeep(v) { const i = +v; TV.flip = TV.flip.includes(i) ? TV.flip.filter(x => x !== i) : [...TV.flip, i]; const y = scrollY, t = tp?.t; tTouch(); V.talk(); scrollTo(0, y); if (t != null) setTimeout(() => tp?.seek(t), 300); },
+  tmode(v) { TV.mode = v; TV.flip = []; tTouch(); V.talk(); },
+  tgap(v) { TV.gap = +v; tTouch(); app.querySelectorAll('[data-act=tgap]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
+  tmusic(v) { TV.music = v; tTouch(); app.querySelectorAll('[data-act=tmusic]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
+  tretry() { if (TV) { TV.err = ''; V.talk(); talkRun(); } },
+  async tagain() { if (TV && TV.stage === 'done' && !(await sure('Выбрать другое видео? Правки этого видео пропадут.'))) return; tp?.free(); if (TV?.url) URL.revokeObjectURL(TV.url); TV = null; V.talk(); },
+  trender: tRender, tcancel: () => tp?.stop(),
+});
+
 function restyle() { if (screen === 'edit') { const t = player.t; reopt(); feed(); player.seek(t); } else { const y = scrollY, x = $('.slides')?.scrollLeft; V[screen](); scrollTo(0, y); if (x) $('.slides').scrollLeft = x; } }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) A[b.dataset.act](b.dataset.v); });
 document.addEventListener('change', e => { if (e.target.matches('[data-color]')) A.color(e.target.value); if (e.target.id === 'dly') setDaily(e.target.checked); });
 document.addEventListener('input', e => {
+  if (e.target.dataset.tcap != null && TV) { TV.capEdit[e.target.dataset.tcap] = e.target.value; tTouch(); return; }
   const t = e.target;
   if (t.dataset.in) { S[t.dataset.in] = t.value; save(); if (['topic', 'body'].includes(t.dataset.in)) { if (!S.ownHook && !hooks().includes(S.hook)) S.hook = hooks()[0] || ''; $('#hooks').innerHTML = hookBox(); } if (t.dataset.in === 'ownHook') app.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', !t.value && p.dataset.v === S.hook)); if (t.dataset.in === 'handle') touch(); if (t.dataset.in === 'tags') { S.caps = null; save(); } if (t.dataset.in === 'postText') plen(); if (t.dataset.in === 'blog' && daily?.on && S.blog.trim()) { clearTimeout(setDaily.t); setDaily.t = setTimeout(() => mini({ act: 'daily', on: true, niche: S.blog.trim() }).then(d => { if (d.daily) daily = d.daily; }), 1500); } }
   if (t.dataset.sc) { const s = S.scenes[t.dataset.sc], was = words(s.text), marked = s.hl.map(i => was[i]); s.text = t.value; const now = words(s.text); s.hl = now.length === was.length ? s.hl : now.map((w, i) => marked.includes(w) ? i : -1).filter(i => i >= 0); S.caps = null; touch(); $('#ws' + t.dataset.sc).innerHTML = chips(t.dataset.sc); lenNote(); if (screen === 'carousel') { clearTimeout(drawSlides.t); drawSlides.t = setTimeout(() => app.querySelectorAll('.slides canvas').length === S.scenes.filter(x => x.text.trim()).length ? drawSlides() : restyle(), 250); } }
@@ -753,4 +935,4 @@ try { if (INIT() && !localStorage.getItem('mkIdb2')) { localStorage.setItem('mkI
 restoreResult();
 if (S.mids?.length) restoring = restoreMedia().catch(() => {}).finally(() => { restoring = null; if (['media', 'carousel', 'style'].includes(screen)) restyle(); else if (screen === 'edit') feed(); });
 go('home'); loadFonts(S).then(() => { if (screen === 'edit') player?.draw(); if (screen === 'carousel') V.carousel(); });
-window.__mk = { get S() { return S; }, get media() { return media; }, get player() { return player; }, get result() { return result; }, go };
+window.__mk = { get S() { return S; }, get media() { return media; }, get talk() { return TV; }, get tp() { return tp; }, get player() { return player; }, get result() { return result; }, go };

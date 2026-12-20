@@ -94,3 +94,13 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .pvs canvas{width:100%;aspect-ratio:9/16;border-radius:14px;display:block;background:var(--soft2)}
 .chips.pics{margin-top:8px;align-items:center;gap:6px}.chips.pics .mut{margin-right:2px}.chip.sm{min-height:36px;padding:4px 11px;font-size:14px}
 .sc .h span{display:flex;gap:2px}.sc .h button:disabled{opacity:.3}
+/* рилс из разговора: ход обработки и список фраз */
+.tsp{margin:4px 0;color:var(--ink2)}.tsp.ok{color:var(--ink)}.tsp.now{color:var(--ink);font-weight:600}.tsp.bad{color:var(--ink);font-weight:600}
+.tl{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.tr{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:14px;padding:8px 10px}
+.tr>div{flex:1;min-width:0}.tr textarea{min-height:44px;margin-top:4px}.tr p{margin:4px 0 0;color:var(--ink2);text-decoration:line-through}
+.tr.off{background:var(--soft);border-style:dashed}
+.tk{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:2px solid var(--ink);background:var(--ink);color:#fff;font-size:17px;display:grid;place-items:center;margin-top:2px}
+.tr.off .tk{background:#fff;border-color:#8A94AA}
+.tt{font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+#thook{width:100%}

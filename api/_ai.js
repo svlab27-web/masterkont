@@ -123,7 +123,7 @@ function styleBlock(st) {
 }
 
 const fail = why => Object.assign(new Error(why), { code: 'ai' });
-async function chat(messages, { json = true, max = 3000, temperature = 0.9, timeout = 50000, think = false } = {}) {
+export async function chat(messages, { json = true, max = 3000, temperature = 0.9, timeout = 50000, think = false } = {}) {
   const { AI_KEY, AI_URL = 'https://api.deepseek.com/chat/completions', AI_MODEL = 'deepseek-flash' } = process.env;
   const r = await fetch(AI_URL, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` }, body: JSON.stringify({ model: AI_MODEL, temperature, max_tokens: max, thinking: { type: think ? 'enabled' : 'disabled' }, ...(json ? { response_format: { type: 'json_object' } } : {}), messages }) });
   if (!r.ok) throw fail(`status ${r.status}`);
