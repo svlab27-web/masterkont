@@ -116,3 +116,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .brq input{flex:1 1 auto;min-width:0}.brq .btn{flex:0 0 auto;min-height:44px;padding:8px 18px}
 .tba{margin-left:8px;font-size:12px;padding:2px 8px;border-radius:10px;border:1px solid #c9d1e2;background:none;color:#3a4766;cursor:pointer}
 .bri label.row input[type=checkbox],#tbr>label.row input[type=checkbox]{flex:0 0 auto;width:22px;height:22px}
+/* фотобанк на шаге «Фото и видео» */
+.stk{margin-top:14px}.stk h2{margin-top:0}
+.stg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.stg .brv{flex:none;width:100%;height:auto;aspect-ratio:9/16}

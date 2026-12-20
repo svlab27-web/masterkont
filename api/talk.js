@@ -1,8 +1,9 @@
 // Рилс из видео с разговором. Два шага одним адресом:
 // POST с телом application/octet-stream: расшифровка кусков речи. Тело: 4 байта длины JSON, JSON {sr, parts}, затем звук 16 бит моно.
 // POST с JSON {act:'edit', segs, main}: что оставить. Ответ шага 1: {segs}; шага 2: {keep, main, cut, cap, hook, topic}.
-// POST с JSON {act:'broll', segs} — перебивки с вариантами видео; {act:'stock', q, page} — поиск видео в фотобанке своими словами.
-import { transcribe, edit, broll, stock, stockSite, KINDS } from './_talk.js';
+// POST с JSON {act:'broll', segs} — перебивки с вариантами видео; {act:'stock', q, page, n, kind, lite} — поиск в фотобанке своими словами;
+// {act:'stockfile', url} — файл из фотобанка, если браузеру его напрямую не дают.
+import { transcribe, edit, broll, stock, stockFile, stockSite, KINDS } from './_talk.js';
 import { who, ORIGIN, isOwner } from './_tg.js';
 const MAX = 4.4 * 1024 * 1024, hits = [];
 // Vercel сам разбирает тело: JSON отдаёт объектом, двоичное тело буфером. Без помощника (проверки) читаем поток.
@@ -38,8 +39,13 @@ export default async function handler(req, res) {
     }
     if (b.act === 'stock') {
       const q = String(b.q || '').replace(/[^\p{L}\p{N} -]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60); if (!q) return no(400, 'q');
-      try { return res.status(200).json({ list: await stock(q, { page: Math.max(1, Math.min(20, +b.page || 1)) }) }); }
+      const n = Math.max(1, Math.min(12, +b.n || 3)), kind = ['video', 'photo'].includes(b.kind) ? b.kind : '';
+      try { return res.status(200).json({ list: await stock(q, { page: Math.max(1, Math.min(20, +b.page || 1)), n, kind, lite: !!b.lite }) }); }
       catch (e) { console.error('talk stock', e.message); return no(e.code === 'nokey' ? 503 : e.code === 'limit' ? 429 : 502, e.code === 'nokey' ? 'nokey' : e.code === 'limit' ? 'limit' : 'stock'); }
+    }
+    if (b.act === 'stockfile') {
+      try { const f = await stockFile(b.url); res.setHeader('content-type', f.type); res.setHeader('cache-control', 'no-store'); return res.status(200).send(f.buf); }
+      catch (e) { console.error('talk stockfile', e.message); return no(e.code === 'q' ? 400 : e.code === 'big' ? 413 : 502, e.code || 'stock'); }
     }
     const segs = (Array.isArray(b.segs) ? b.segs : []).slice(0, 160).map((s, i) => ({ i, text: String(s?.text || '').slice(0, 400), kind: KINDS.includes(s?.kind) ? s.kind : 'speech', d: Math.max(0, Math.min(60, +s?.d || 0)) }));
     if (!segs.length) return no(400, 'segs');

@@ -113,6 +113,19 @@ export async function broll(segs) {
 
 // Фотобанк: Pixabay (ключ PIXABAY_KEY), если его нет, Pexels (PEXELS_KEY). Pexels с 20.12.2026 новые ключи не выдаёт.
 // Каждый вариант: {id, kind: video|photo, src, img (превью), w, h, dur, by (автор), page (страница), site}.
+// Файл из фотобанка для браузера, если фотобанк не отдаёт его браузеру напрямую. Только адреса фотобанков, до 4 МБ.
+const STOCK_HOSTS = ['pixabay.com', 'cdn.pixabay.com', 'images.pexels.com', 'videos.pexels.com'];
+export async function stockFile(url) {
+  let u; try { u = new URL(String(url || '')); } catch { throw Object.assign(new Error('url'), { code: 'q' }); }
+  if (u.protocol !== 'https:' || !STOCK_HOSTS.includes(u.hostname)) throw Object.assign(new Error('host'), { code: 'q' });
+  const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (Masterkont)' }, signal: AbortSignal.timeout(15000) });
+  if (!STOCK_HOSTS.includes(new URL(r.url).hostname)) throw Object.assign(new Error('host'), { code: 'q' }); // переадресация увела с фотобанка
+  const type = r.headers.get('content-type') || '', len = +r.headers.get('content-length') || 0;
+  if (!r.ok || !/^(image|video)\//.test(type)) throw Object.assign(new Error(`file ${r.status} ${type}`), { code: 'stock' });
+  if (len > 4.2e6) throw Object.assign(new Error('file big'), { code: 'big' });
+  const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 4.2e6) throw Object.assign(new Error('file big'), { code: 'big' });
+  return { type, buf };
+}
 export const stockSite = () => process.env.PIXABAY_KEY ? 'Pixabay' : process.env.PEXELS_KEY ? 'Pexels' : '';
 export async function stock(q, opt) {
   const site = stockSite(); if (!site) throw Object.assign(new Error('setup'), { code: 'nokey' });
@@ -121,7 +134,9 @@ export async function stock(q, opt) {
 // Pixabay: сначала вертикальные видео (берём Full HD 1080×1920), потом горизонтальные 4K (режем по центру, файл до 25 МБ),
 // если видео мало, вертикальные фото. Pixabay просит хранить ответы сутки и не слать лишних запросов: кэш в памяти.
 const PXC = new Map();
-async function pixabay(q, { page = 1, n = 3 } = {}) {
+// kind: 'video' только видео, 'photo' только фото, иначе видео и, если их мало, фото.
+// lite: для выбора в ролик горизонтальное видео берём Full HD, а не 4K: в ролике оно всё равно идёт полосой по ширине.
+async function pixabay(q, { page = 1, n = 3, kind = '', lite = false } = {}) {
   const { PIXABAY_KEY, PIXABAY_URL = 'https://pixabay.com' } = process.env;
   const lang = /[а-яё]/i.test(q) ? '&lang=ru' : '', get = async path => {
     const c = PXC.get(path); if (c && Date.now() - c.t < 864e5) return c.d;
@@ -132,19 +147,22 @@ async function pixabay(q, { page = 1, n = 3 } = {}) {
     return d;
   };
   const qq = encodeURIComponent(q), vids = [];
-  const v = await get(`/api/videos/?q=${qq}&per_page=50&page=${page}&safesearch=true${lang}`);
+  const v = kind === 'photo' ? {} : await get(`/api/videos/?q=${qq}&per_page=50&page=${page}&safesearch=true${lang}`);
   for (const x of v.hits || []) {
     if ((x.duration || 0) < 3) continue;
     const all = Object.values(x.videos || {}).filter(f => f?.url && f.width > 0 && f.height > 0);
     const tall = all.filter(f => f.height > f.width).sort((a, b) => a.height - b.height);
     let f = tall.find(f => f.height >= 1600 && f.height <= 2560) || tall.filter(f => f.height <= 1600).pop(), rank = 0;
-    if (!f) { f = all.filter(f => f.height >= 2160 && f.size > 0 && f.size <= 25e6).sort((a, b) => a.size - b.size)[0]; rank = 1; }
+    if (!f) {
+      const ok = all.filter(f => f.size > 0 && f.size <= 25e6).sort((a, b) => a.size - b.size); rank = 1;
+      f = (lite && ok.find(f => f.height >= 1080 && f.height <= 1440)) || ok.find(f => f.height >= 2160);
+    }
     if (!f) continue;
     const img = x.videos?.small?.thumbnail || x.videos?.tiny?.thumbnail || f.thumbnail || '';
     vids.push({ rank, it: { id: `v${x.id}`, kind: 'video', src: f.url, img, w: f.width, h: f.height, dur: x.duration, by: String(x.user || '').slice(0, 60), page: x.pageURL, site: 'Pixabay' } });
   }
   const out = vids.sort((a, b) => a.rank - b.rank).slice(0, n).map(v => v.it);
-  if (out.length >= n) return out;
+  if (out.length >= n || kind === 'video') return out;
   const p = await get(`/api/?q=${qq}&image_type=photo&orientation=vertical&per_page=20&page=${page}&safesearch=true${lang}`);
   for (const x of p.hits || []) {
     if (!x.largeImageURL) continue;
@@ -157,7 +175,7 @@ async function pixabay(q, { page = 1, n = 3 } = {}) {
 // Видео из Pexels: вертикальные, не короче 3 с; файл берём Full HD, если есть (качество важнее), иначе HD.
 // Если видео мало, добавляем фото. Ответ: [{id, kind, src, img, w, h, dur, by, page}]
 const thumb = u => String(u || '').split('?')[0] + '?auto=compress&cs=tinysrgb&w=240';
-async function pexels(q, { page = 1, n = 3 } = {}) {
+async function pexels(q, { page = 1, n = 3, kind = '' } = {}) {
   const { PEXELS_KEY, PEXELS_URL = 'https://api.pexels.com' } = process.env;
   const loc = /[а-яё]/i.test(q) ? '&locale=ru-RU' : '', get = async path => {
     const r = await fetch(`${PEXELS_URL}${path}`, { headers: { Authorization: PEXELS_KEY }, signal: AbortSignal.timeout(9000) });
@@ -165,7 +183,7 @@ async function pexels(q, { page = 1, n = 3 } = {}) {
     return r.json();
   };
   const qq = encodeURIComponent(q), out = [];
-  const v = await get(`/videos/search?query=${qq}&orientation=portrait&per_page=10&page=${page}${loc}`);
+  const v = kind === 'photo' ? {} : await get(`/videos/search?query=${qq}&orientation=portrait&per_page=${Math.max(10, n)}&page=${page}${loc}`);
   for (const x of v.videos || []) {
     const files = (x.video_files || []).filter(f => f.file_type === 'video/mp4' && f.height > f.width && f.link).sort((a, b) => a.height - b.height);
     const f = files.find(f => f.height >= 1600 && f.height <= 2560) || files.filter(f => f.height <= 1600).pop() || files[0];
@@ -173,7 +191,8 @@ async function pexels(q, { page = 1, n = 3 } = {}) {
     out.push({ id: `v${x.id}`, kind: 'video', src: f.link, img: thumb(x.image), w: f.width, h: f.height, dur: x.duration, by: String(x.user?.name || '').slice(0, 60), page: x.url, site: 'Pexels' });
     if (out.length >= n) return out;
   }
-  const p = await get(`/v1/search?query=${qq}&orientation=portrait&per_page=6&page=${page}${loc}`);
+  if (kind === 'video') return out;
+  const p = await get(`/v1/search?query=${qq}&orientation=portrait&per_page=${Math.max(6, n)}&page=${page}${loc}`);
   for (const x of p.photos || []) {
     const base = String(x.src?.original || '').split('?')[0]; if (!base) continue;
     out.push({ id: `p${x.id}`, kind: 'photo', src: `${base}?auto=compress&cs=tinysrgb&fit=crop&w=1080&h=1920`, img: thumb(base), w: 1080, h: 1920, by: String(x.photographer || '').slice(0, 60), page: x.url, site: 'Pexels' });

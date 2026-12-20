@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201412';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612201412';
-import { listen, record, browserCanListen } from './voice.js?v=2612201412';
-import { NICHES, IDEAS } from './ideas.js?v=2612201412';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201452';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612201452';
+import { listen, record, browserCanListen } from './voice.js?v=2612201452';
+import { NICHES, IDEAS } from './ideas.js?v=2612201452';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -125,6 +125,51 @@ async function addFile(file, keep) { // keep: id файла, который уж
   } catch { URL.revokeObjectURL(url); return null; }
 }
 
+/* ---------- фотобанк на шаге «Фото и видео» ---------- */
+// Поиск в Pixabay через наш сервер; нажатый вариант скачивается на телефон и встаёт в ролик последним, как свой файл.
+let STK = null; // {q, kind: 'video' | 'photo', list, page, busy, added: {id}, load: {id}}
+const stkHtml = () => { const site = STK.list[0]?.site || 'Pixabay';
+  return `<h2>Фотобанк</h2><div class="row brq"><input id="stq" value="${esc(STK.q)}" placeholder="Что показать? Например: салат" aria-label="Что найти в фотобанке"><button class="btn alt" data-act="stfind">Найти</button></div>
+  ${sel([['video', 'Видео'], ['photo', 'Фото']], STK.kind, 'stkind')}
+  ${STK.busy && !STK.list.length ? '<p class="mut" role="status">Ищу…</p>' : ''}
+  ${STK.list.length ? `<div class="stg">${STK.list.map((v, k) => `<button class="brv${STK.added[v.id] ? ' on' : ''}" data-act="stadd" data-v="${k}" aria-label="${v.kind === 'photo' ? 'Фото' : 'Видео'} ${k + 1}${STK.added[v.id] ? ', уже в ролике' : ''}"><img src="${esc(v.img)}" alt="" loading="lazy">${STK.load[v.id] ? '<i>загружаю…</i>' : STK.added[v.id] ? '<i>✓ в ролике</i>' : v.kind === 'video' ? `<i>${Math.round(v.dur)} с</i>` : ''}</button>`).join('')}</div>
+  <button class="chip" data-act="stmore"${STK.busy ? ' disabled' : ''}>${STK.busy ? 'Ищу…' : 'Ещё варианты'}</button>` : ''}
+  <p class="mut">Нажми на вариант, и он встанет в ролик последним. Видео и фото: <a href="${site === 'Pexels' ? 'https://www.pexels.com' : 'https://pixabay.com'}" target="_blank" rel="noopener">${esc(site)}</a>, бесплатно.</p>`; };
+function stBind() { const q = $('#stq'); if (!q) return; q.oninput = e => { STK.q = e.target.value; }; q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); A.stfind(); } }; }
+function stDraw() { const el = $('#stk'); if (!el) return; el.innerHTML = stkHtml(); stBind(); }
+async function stFind(page) {
+  if (!STK || STK.busy) return; STK.busy = true; if (page === 1) STK.list = []; stDraw();
+  try {
+    const d = await talkApi(JSON.stringify({ act: 'stock', q: STK.q, page, n: 9, kind: STK.kind, lite: true }), true);
+    const fresh = (d.list || []).filter(x => !STK.list.some(y => y.id === x.id));
+    if (!fresh.length) toast(page > 1 ? 'Больше вариантов нет.' : 'Ничего не нашлось. Попробуй другими словами.');
+    else { STK.list = [...STK.list, ...fresh]; STK.page = page; }
+    dbg('stock-find', { n: fresh.length, page, kind: STK.kind });
+  } catch (e) { toast(TALK_ERR[e.code] || TALK_ERR.stock); }
+  finally { if (STK) { STK.busy = false; stDraw(); } }
+}
+// Файл варианта: напрямую из фотобанка, а если браузеру его не дают, через наш сервер (подходит для фото, до 4 МБ).
+async function stBlob(it) {
+  try { const r = await fetch(it.src); if (r.ok) return await r.blob(); } catch {}
+  const r = await fetch(API + '/api/talk', { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify({ act: 'stockfile', url: it.src }) });
+  if (!r.ok) throw new Error('proxy ' + r.status); return r.blob();
+}
+async function stAdd(k) {
+  const it = STK?.list[k]; if (!it || STK.load[it.id]) return;
+  if (STK.added[it.id]) return toast('Этот вариант уже в ролике.');
+  STK.load[it.id] = 1; stDraw(); const t0 = performance.now();
+  try {
+    const b = await stBlob(it), video = it.kind === 'video';
+    const type = /^(image|video)\//.test(b.type) ? b.type : video ? 'video/mp4' : 'image/jpeg';
+    const m = await addFile(new File([b], `${(it.site || 'stock').toLowerCase()}-${it.id}.${video ? 'mp4' : 'jpg'}`, { type }));
+    if (!m) throw new Error('open');
+    m.by = it.by; m.site = it.site; media.push(m); STK.added[it.id] = 1; touch(); if (m.file) keepFile(m.id, m.file); m.file = null;
+    dbg('stock-add', { kind: it.kind, mb: +(b.size / 1048576).toFixed(1), ms: Math.round(performance.now() - t0) });
+  } catch (e) { dbg('stock-add-bad', { kind: it.kind, e: String(e?.message || e).slice(0, 60) }); toast('Не получилось загрузить этот вариант. Попробуй другой.'); }
+  if (STK) delete STK.load[it.id];
+  if (screen === 'media') { const y = scrollY; V.media(); scrollTo(0, y); }
+}
+
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
 const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст' };
@@ -217,9 +262,10 @@ const V = {
   },
   media() {
     app.innerHTML = `${restoring ? '<p class="note" role="status">Достаю фото и видео черновика…</p>' : ''}<label class="drop">Выбрать фото и видео<span>Можно сразу несколько. Лучше вертикальные, от трёх штук.</span><input type="file" id="fl" accept="image/*,video/*" multiple></label>
+    ${!API ? '' : STK ? `<div id="stk" class="stk">${stkHtml()}</div>` : '<button class="btn alt wide" style="margin-top:12px" data-act="stk">Найти в фотобанке</button>'}
     ${thumbs()}
     <div class="note">${media.length ? `Порядок здесь такой же, как в ролике. Поменять его можно стрелками, а выбрать фото для конкретного экрана на шаге «Текст на экране».${INIT() && media.some(m => m.type === 'video') ? ' Фото Мастерконт запомнит, а видео после закрытия нужно будет выбрать снова.' : ''}` : `Файлы остаются на твоём устройстве и никуда не отправляются. Мастерконт запомнит ${INIT() ? 'фото вместе с черновиком, а видео после закрытия нужно будет выбрать снова' : 'их вместе с черновиком'}.`}</div>`;
-    paintThumbs(); bindFiles(0, 'Ролик', () => V.media());
+    paintThumbs(); stBind(); bindFiles(0, 'Ролик', () => V.media());
     foot(`<button class="btn" data-act="go" data-v="edit">${media.length ? 'Дальше: монтаж' : 'Продолжить без фото и видео'}</button>`);
   },
   edit() {
@@ -443,7 +489,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201412');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612201452');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -735,7 +781,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612201412'), TP = () => import('./talkplay.js?v=2612201412');
+const TK = () => import('./talk.js?v=2612201452'), TP = () => import('./talkplay.js?v=2612201452');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -987,6 +1033,11 @@ Object.assign(A, {
   trender: tRender, tcancel: () => tp?.stop(),
   tbpick(v) { const [i, k] = v.split(':').map(Number), B = TV.broll[i]; Object.assign(B, { pick: k, off: false }); if (B.own) { URL.revokeObjectURL(B.own.url); B.own = null; } tBrDraw(); tTouch(); },
   tboff(v) { const B = TV.broll[+v]; B.off = !B.off; tBrDraw(); tTouch(); },
+  stk() { STK = { q: S.topic?.trim() || '', kind: 'video', list: [], page: 1, busy: false, added: {}, load: {} }; V.media(); if (STK.q) stFind(1); else $('#stq')?.focus(); },
+  stfind() { STK.q = ($('#stq')?.value || '').trim(); if (!STK.q) return toast(TALK_ERR.q); stFind(1); },
+  stmore() { stFind(STK.page + 1); },
+  stkind(v) { if (STK.busy || STK.kind === v) return; STK.kind = v; STK.list = []; STK.q ? stFind(1) : stDraw(); },
+  stadd(v) { stAdd(+v); },
   tbmore(v) { const B = TV.broll[+v]; tBrFind(+v, B.q, B.page + 1); },
   tbfind(v) { const q = app.querySelector(`[data-tbq="${v}"]`)?.value.trim(); if (!q) return toast(TALK_ERR.q); tBrFind(+v, q, 1); },
   tbadd(v) { const i = +v; TV.broll[i] = tBrEntry(); const y = scrollY; V.talk(); scrollTo(0, y); setTimeout(() => { $('#br' + i)?.scrollIntoView({ block: 'center' }); app.querySelector(`[data-tbq="${i}"]`)?.focus(); }, 50); },
