@@ -2,7 +2,8 @@
 // Тот же адрес с кодом доступа (заголовок x-mk-code) один раз настраивает бота: адрес, команды, кнопку меню.
 import crypto from 'node:crypto';
 import { askAI } from './_ai.js';
-import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers } from './_tg.js';
+import { transcribe } from './_stt.js';
+import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers, stylePath } from './_tg.js';
 
 const NAMES = { steps: 'Пошагово', errors: 'Ошибки', myth: 'Миф и правда', story: 'Моя история', answer: 'Ответ на вопрос', before: 'Было и стало' };
 const HOUR = 30, hits = [];
@@ -28,7 +29,7 @@ async function howToChannel(uid) {
 async function welcome(chat) {
   await say(chat, `Привет! Я Мастерконт, помогаю делать Reels.
 
-1. Напиши мне идею ролика или надиктуй её микрофоном на клавиатуре. Я предложу первую фразу и текст для слайдов.
+1. Напиши мне идею ролика или пришли голосовое. Я предложу первую фразу и текст для слайдов твоим языковым стилем.
 2. Нажми «Открыть в Мастерконте», добавь фото и видео и собери ролик.
 3. Нажми «Опубликовать в канал», и ролик выйдет в твоём канале.
 
@@ -42,7 +43,8 @@ async function script(chat, src) {
   tg('sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {});
   const first = src.split(/(?<=[.!?])\s+|\n/)[0].slice(0, 120);
   let x;
-  try { [x] = await askAI({ mode: 'text', topic: first, said: src.length > first.length + 5 ? src : '', format: 'auto' }); }
+  const style = await readJSON(stylePath(chat)); // в личном чате номер чата совпадает с номером человека
+  try { [x] = await askAI({ mode: 'text', topic: first, said: src.length > first.length + 5 ? src : '', format: 'auto', style }); }
   catch (e) { console.error('ai', e.name, e.message); return say(chat, 'ИИ сейчас не ответил. Попробуй ещё раз через минуту.'); }
   const id = crypto.randomBytes(9).toString('base64url');
   await writeJSON(`drafts/${id}.json`, { src: src.slice(0, 3000), idea: x, at: new Date().toISOString() }, 7);
@@ -54,7 +56,7 @@ ${NAMES[x.format] || ''}
 
 ${lines}
 
-Призыв: ${esc(x.cta)}${x.body.includes('…') ? '\n\nВместо многоточий впиши своё в Мастерконте.' : ''}`,
+Призыв: ${esc(x.cta)}${x.body.includes('…') ? '\n\nВместо многоточий впиши своё в Мастерконте.' : ''}${/\(проверить\)/.test(x.hook + x.body + x.cta) ? '\n\nПометка «(проверить)»: факт без подтверждения. Проверь его или убери перед публикацией.' : ''}${x.sources?.length ? `\n\nИсточники:\n${x.sources.map(s => `• ${esc(s.title)} (${esc(s.year)}) https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`).join('\n')}` : ''}`,
   [[{ text: 'Открыть в Мастерконте', web_app: { url: `${PAGES}?d=${id}` } }], [{ text: 'Другой вариант', callback_data: `again:${id}` }]]);
 }
 
@@ -104,8 +106,29 @@ async function message(msg) {
   const fwd = msg.forward_origin?.type === 'channel' ? msg.forward_origin.chat : msg.forward_from_chat?.type === 'channel' ? msg.forward_from_chat : null;
   if (fwd) return channelByForward(chat, msg.from.id, fwd);
   if (msg.photo || msg.video || msg.document || msg.animation || msg.video_note) return say(chat, 'Фото и видео загружай в Мастерконте, там из них соберётся ролик. Сюда их отправлять не нужно: Telegram не отдаёт боту файлы больше 20 МБ.', OPEN);
-  if (msg.voice || msg.audio) return say(chat, 'Голосовые пока не распознаю. Нажми микрофон на клавиатуре и надиктуй, тогда придёт текст.');
+  if (msg.voice || msg.audio) return voice(chat, msg.voice || msg.audio, !!msg.voice);
   if (text.length < 4 || text.startsWith('/')) return welcome(chat);
+  return script(chat, text);
+}
+
+// Голосовое: Telegram отдаёт боту файлы до 20 МБ, распознаёт Gemini, дальше как обычная идея.
+async function voice(chat, f, isVoice) {
+  if (!process.env.GEMINI_KEY) return say(chat, 'Голосовые пока не распознаю. Нажми микрофон на клавиатуре и надиктуй, тогда придёт текст.');
+  if ((f.duration || 0) > 300 || (f.file_size || 0) > 19e6) return say(chat, 'Голосовое длинное, я распознаю до 5 минут. Раздели мысль на части покороче.');
+  const type = isVoice ? 'audio/ogg' : String(f.mime_type || '').split(';')[0];
+  if (!['audio/ogg', 'audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/wav', 'audio/x-wav', 'audio/flac', 'audio/m4a', 'audio/x-m4a'].includes(type)) return say(chat, 'Такой аудиофайл я не открою. Пришли голосовое сообщение.');
+  tg('sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {});
+  let lines;
+  try {
+    const { file_path } = await tg('getFile', { file_id: f.file_id });
+    const r = await fetch(`${process.env.TG_API || 'https://api.telegram.org'}/file/bot${process.env.BOT_TOKEN}/${file_path}`, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`file ${r.status}`);
+    lines = await transcribe(Buffer.from(await r.arrayBuffer()), { 'audio/x-wav': 'audio/wav', 'audio/m4a': 'audio/mp4', 'audio/x-m4a': 'audio/mp4' }[type] || type);
+  } catch (e) { console.error('voice', e.message); return say(chat, e.code === 'limit' ? 'Распознавание сейчас занято. Попробуй через минуту.' : 'Не получилось распознать голосовое. Попробуй ещё раз или напиши текстом.'); }
+  if (!lines.length) return say(chat, 'В голосовом не слышно речи. Попробуй ещё раз, чуть ближе к микрофону.');
+  const text = lines.join('\n');
+  await say(chat, `Распознал:\n<i>${esc(text.slice(0, 1500))}</i>`);
+  if (text.length < 4) return;
   return script(chat, text);
 }
 

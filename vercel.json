@@ -1,1 +1,1 @@
-{ "regions": ["fra1"], "functions": { "api/ideas.js": { "maxDuration": 60 }, "api/bot.js": { "maxDuration": 60 }, "api/mini.js": { "maxDuration": 60 } } }
+{ "regions": ["fra1"], "functions": { "api/ideas.js": { "maxDuration": 60 }, "api/bot.js": { "maxDuration": 60 }, "api/mini.js": { "maxDuration": 60 }, "api/style.js": { "maxDuration": 60 }, "api/stt.js": { "maxDuration": 60 } } }

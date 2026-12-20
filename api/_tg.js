@@ -32,6 +32,15 @@ export function checkInit(initData, maxAge = 86400) {
   return user?.id && isOwner(user.id) ? user : null;
 }
 
+// Кто пришёл в приложение: внутри Telegram по данным запуска, вне Telegram по коду доступа (тогда это первый владелец).
+// Возвращает номер человека в Telegram строкой или null.
+export function who(req, body) {
+  const u = checkInit(req.headers['x-mk-init'] || body?.init); if (u) return String(u.id);
+  const { MK_CODE } = process.env;
+  return MK_CODE && req.headers['x-mk-code'] === encodeURIComponent(MK_CODE) ? owners()[0] || null : null;
+}
+export const stylePath = id => `styles/${id}.json`; // языковой стиль человека, хранится закрыто
+
 // Хранилище Vercel Blob, закрытое. Для проверок без сети можно подставить своё через globalThis.__mkBlob.
 const blob = () => globalThis.__mkBlob || import('@vercel/blob');
 export async function readJSON(path) {

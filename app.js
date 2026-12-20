@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612192154';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612192154';
-import { listen } from './voice.js?v=2612192154';
-import { NICHES, IDEAS } from './ideas.js?v=2612192154';
+import { Player, wake, buildTimeline, drawSlide, loadFonts, words, W, H } from './engine.js?v=2612200847';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, fxBuffer } from './sound.js?v=2612200847';
+import { listen, record, browserCanListen } from './voice.js?v=2612200847';
+import { NICHES, IDEAS } from './ideas.js?v=2612200847';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -10,7 +10,7 @@ const KEY = 'masterkont1', AI = document.querySelector('meta[name="mk-ai"]')?.co
 const API = AI ? new URL(AI).origin : '', TG = () => window.Telegram?.WebApp, INIT = () => TG()?.initData || ''; // INIT не пустой, только если Мастерконт открыт из бота
 const sure = t => INIT() && TG().showConfirm ? new Promise(r => TG().showConfirm(t, r)) : Promise.resolve(confirm(t)); // в Telegram обычное окно подтверждения может не появиться
 const mini = async body => { const r = await fetch(API + '/api/mini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, init: INIT() }) }); const d = await r.json().catch(() => ({ error: 'net' })); return r.ok ? d : { error: d.error || 'net' }; };
-const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [] };
+const FRESH = { handle: '', tags: '', color: '#C8E6D0', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], tonePosts: '', toneAns: [], toneOn: false };
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false;
@@ -21,9 +21,9 @@ const toast = t => { const e = $('#toast'); e.textContent = t; e.classList.add('
 /* ---------- тексты ---------- */
 const FORMATS = {
   steps: { n: 'Пошагово', t: 'Reels без съёмочной группы', ph: 'Каждый шаг с новой строки:\nВозьми три видео из галереи\nОдна мысль на один экран\nДобавь призыв в конце', h: (T, n) => [`${T}: *${n} ${plural(n, 'шаг', 'шага', 'шагов')}*`, `${T}: *с чего начать*`, `Сохрани себе. ${T}: *всё по шагам*`] },
-  errors: { n: 'Ошибки', t: 'Первый Reels', ph: 'Каждая ошибка с новой строки', h: (T, n) => [`${T}: *${n} ${plural(n, 'ошибка', 'ошибки', 'ошибок')}*`, `${T}. *Проверь,* нет ли у тебя этих ошибок`, `*Стоп.* ${T}: что мы делаем не так`] },
+  errors: { n: 'Ошибки', t: 'Первый Reels', ph: 'Каждая ошибка с новой строки', h: (T, n) => [`${T}: *${n} ${plural(n, 'ошибка', 'ошибки', 'ошибок')}*`, `${T}. *Проверь,* нет ли у тебя этих ошибок`, `${T}: *где чаще всего ошибаются*`] },
   myth: { n: 'Миф и правда', t: 'Для Reels нужна дорогая камера', ph: 'Первая строка: миф\nВторая строка: правда', h: T => [`${T}: *миф или правда?*`, `${T}. В это *верят многие*`, `Давай проверим. *${T}*`] },
-  story: { n: 'Моя история', t: 'Мой первый Reels', ph: 'Что было, что произошло, чем закончилось', h: T => [`${T}. *Моя история*`, `${T}: *как это было у меня*`, `Об этом редко говорят вслух. *${T}*`] },
+  story: { n: 'Моя история', t: 'Мой первый Reels', ph: 'Что было, что произошло, чем закончилось', h: T => [`${T}. *Моя история*`, `${T}: *как это было у меня*`, `${T}. *Честно, как было*`] },
   answer: { n: 'Ответ на вопрос', t: 'Как снять Reels без студии', ph: 'Короткий ответ, потом пояснение', h: T => [`Меня часто спрашивают. *${T}?*`, `${T}? *Отвечаю коротко*`, `Вопрос дня. *${T}?*`] },
   before: { n: 'Было и стало', t: 'Мой блог за месяц', ph: 'Что было, что изменилось, что стало', h: T => [`${T}: *было и стало*`, `Смотри, что изменилось. *${T}*`, `${T}. *Покажу разницу*`] },
 };
@@ -80,7 +80,8 @@ async function addFile(file) {
 
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
-const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи' };
+const TITLES = { home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи', tone: 'Языковой стиль' };
+const srcBox = () => S.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${S.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '';
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
 
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
@@ -95,6 +96,7 @@ const V = {
     <button class="go main" data-act="start" data-v="new"><i>▶</i><div><b>Создать Reels</b><span>30–40 секунд из твоих фото и видео</span></div></button>
     <button class="go" data-act="start" data-v="voice"><i>${MIC}</i><div><b>Надиктовать идею</b><span>Расскажи вслух, я запишу и разложу по экранам</span></div></button>
     <button class="go" data-act="start" data-v="ideas"><i>${BULB}</i><div><b>Подобрать идею</b><span>Предложу темы и пример текста для слайдов</span></div></button>
+    ${AI ? `<button class="go" data-act="go" data-v="tone"><i>Аа</i><div><b>Мой языковой стиль</b><span>${S.toneOn ? 'Пишу идеи и слайды так, как говоришь ты' : 'Научи меня писать так, как пишешь ты'}</span></div></button>` : ''}
     ${can ? `<button class="go" data-act="go" data-v="text"><i>✎</i><div><b>Продолжить черновик</b><span>${esc(S.scenes[0].text)}</span></div></button>` : ''}
     <button class="go" data-act="${can ? 'go' : 'start'}" data-v="carousel"><i>▤</i><div><b>Создать карусель</b><span>${can ? 'Слайды из текста твоего черновика' : 'Сначала соберём текст, из него сделаем слайды'}</span></div></button>
     <h2>Как это работает</h2><ol class="way"><li>Ты пишешь или диктуешь идею</li><li>Я предлагаю первую фразу и делю текст на экраны</li><li>Ты загружаешь фото и видео</li><li>Я собираю ролик со звуком и текстом</li><li>Ты утверждаешь или отправляешь на доработку</li><li>Я готовлю подписи для Instagram, TikTok и Telegram</li></ol>
@@ -111,7 +113,7 @@ const V = {
     <label class="f">Формат</label>${sel(Object.entries(FORMATS).map(([k, f]) => [k, f.n]), S.format, 'format')}
     <label class="f" for="bd">О чём расскажем</label>${says('in-body', 'о чём расскажем', `<textarea id="bd" data-in="body" rows="5" placeholder="${esc(FORMATS[S.format].ph)}">${esc(S.body)}</textarea>`)}<p class="mut">Одна строка станет одним экраном. Можно вставить готовый текст, я сам разобью его на экраны.</p>
     <label class="f" for="ct">Что сделать зрителю в конце</label>${says('in-cta', 'призыв в конце', `<input type="text" id="ct" data-in="cta" placeholder="Например: Напиши ПЛАН в комментариях" value="${esc(S.cta)}" maxlength="90">`)}
-    <div id="hooks">${hookBox()}</div>
+    <div id="hooks">${hookBox()}</div>${srcBox()}
     ${AI ? '<button class="btn alt wide" data-act="write">Предложить текст для слайдов</button><div id="aiBox"></div>' : ''}`;
     foot(`<button class="btn" data-act="build">Разбить на экраны</button>`);
   },
@@ -290,7 +292,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612192154');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612200847');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -346,34 +348,117 @@ const slidesme = () => sendSlides(false), slideschan = () => sendSlides(true);
 /* ---------- идеи ---------- */
 async function useIdea(x, ask = true) {
   if (ask && S.body.trim() && S.body.trim() !== x.body && !(await sure('Заменить текст, который уже записан?'))) return;
-  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook }); save(); go('idea');
-  toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : 'Готово. Поменяй текст под себя.');
+  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [] }); save(); go('idea');
+  toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : /\(проверить\)/.test(x.hook + x.body + x.cta) ? 'Готово. Факт с пометкой «(проверить)» проверь или убери.' : 'Готово. Поменяй текст под себя.');
 }
-const AI_ERR = { limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.' };
+const AI_ERR = { limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
+const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
 let asking = false;
-async function ask(body, wait) {
-  if (asking) return null; asking = true; const box = $('#aiBox'); box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
-  let d; try { const r = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
-  asking = false; box.innerHTML = ''; if (d.ideas) return d.ideas;
+async function ask(body, wait, url = AI) {
+  if (asking) return null; asking = true; const box = $('#aiBox'); if (wait) box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
+  let d; try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
+  asking = false; if (!$('#aiBox')) return null; box.innerHTML = ''; if (!d.error) return url === AI ? d.ideas : d;
   box.innerHTML = d.error === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>` : `<p class="note warn">${AI_ERR[d.error] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
   return null;
 }
 
+/* ---------- языковой стиль ---------- */
+// T.st: сохранённый стиль (undefined, пока не загрузили), T.draft: правки или собранный черновик, T.build: показать сборку заново.
+const T = { st: undefined, draft: null, build: false, way: 'posts', qs: [], retry: 'toneLoad' };
+const STYLE_URL = () => API + '/api/style';
+const toneForm = d => `${T.draft ? `<div class="note">${T.st && !T.fresh ? 'Есть несохранённые правки.' : 'Вот что я услышал в твоих текстах. Поправь, если что-то не так, и сохрани.'}</div>` : '<p>Так я пишу для тебя идеи и текст для слайдов. Поправь, если что-то не так.</p>'}
+  <label class="f">Как обращаться к зрителю</label>${sel([['ты', 'На «ты»'], ['вы', 'На «вы»']], d.address, 'toneAddr')}
+  <label class="f">Как писать о тебе</label>${sel([['f', 'В женском роде'], ['m', 'В мужском роде'], ['', 'Не важно']], d.gender, 'toneGender')}
+  <label class="f" for="t1">Как ты говоришь</label><textarea id="t1" data-tf="tone" rows="5" maxlength="700" placeholder="Например: короткие фразы, лёгкая ирония, начинаю с вопроса">${esc(d.tone)}</textarea>
+  <label class="f" for="t2">Твои словечки и обороты</label><textarea id="t2" data-tf="words" rows="2" maxlength="400" placeholder="Через запятую">${esc(d.words)}</textarea>
+  <label class="f" for="t3">Чего ты никогда не пишешь</label><textarea id="t3" data-tf="avoid" rows="2" maxlength="400" placeholder="Через запятую">${esc(d.avoid)}</textarea>
+  <label class="f" for="t4">Пример твоей речи</label><textarea id="t4" data-tf="sample" rows="3" maxlength="700" placeholder="Две или три фразы так, как ты говоришь">${esc(d.sample)}</textarea>
+  ${d.causes || d.science ? `<p class="mut">Особые правила: ${[d.causes && 'каждый текст начинается с поиска причины', d.science && 'факты о здоровье беру из научных исследований и даю ссылки'].filter(Boolean).join('; ')}.</p>` : ''}
+  <div id="aiBox"></div>
+  <button class="btn alt wide" data-act="toneRebuild">Собрать заново из постов или ответов</button>
+  ${T.st ? '<button class="btn alt wide" data-act="toneDel" style="margin-top:10px">Удалить мой стиль</button>' : ''}`;
+const toneBuilder = () => `<p>Я научусь писать идеи и текст для слайдов так, как говоришь ты: твоими словами, с твоим юмором и обращением к зрителю.</p>
+  <label class="f">Как собрать</label>${sel([['posts', 'Прислать мои посты'], ['ask', 'Ответить на вопросы']], T.way, 'toneWay')}
+  ${T.way === 'posts' ? `<label class="f" for="tp">Твои посты</label><textarea id="tp" data-in="tonePosts" rows="10" maxlength="9000" placeholder="Вставь 3–5 своих постов целиком: из Telegram, Instagram или блога. Чем живее текст, тем точнее стиль.">${esc(S.tonePosts)}</textarea>`
+    : T.qs.map((q, i) => `<label class="f" for="tq${i}">${esc(q)}</label>${says(`tq-${i}`, q, `<textarea id="tq${i}" data-tq="${i}" rows="2" maxlength="600">${esc(S.toneAns[i] || '')}</textarea>`)}`).join('')}
+  <p class="mut" style="margin-top:6px">Текст уйдёт во внешний ИИ-сервис, личных данных в нём не пиши.</p>
+  <button class="btn wide" data-act="toneBuild">Собрать мой стиль</button><div id="aiBox"></div>
+  ${T.st ? '<button class="btn alt wide" data-act="toneBack" style="margin-top:10px">Вернуться к моему стилю</button>' : ''}`;
+V.tone = () => {
+  if (T.st === undefined) { app.innerHTML = '<p class="note" role="status" id="tl">Загружаю твой стиль…</p><div id="aiBox"></div>'; return void TONE.toneLoad(); }
+  const d = T.draft || T.st;
+  app.innerHTML = d && !T.build ? toneForm(d) : toneBuilder();
+  foot(d && !T.build ? '<button class="btn" data-act="toneSave">Сохранить стиль</button>' : '');
+};
+const toneEdit = () => (T.draft ||= { ...T.st });
+const TONE = {
+  async toneLoad() {
+    T.retry = 'toneLoad'; const d = await ask({ act: 'get' }, '', STYLE_URL()); $('#tl')?.remove(); if (!d) return;
+    T.st = d.style || null; T.qs = d.questions || []; S.toneOn = !!d.style; save(); if (screen === 'tone') V.tone();
+  },
+  toneWay(v) { T.way = v; V.tone(); },
+  async toneBuild() {
+    T.retry = 'toneBuild';
+    const body = T.way === 'posts' ? { act: 'build', posts: S.tonePosts } : { act: 'build', answers: T.qs.map((q, i) => S.toneAns[i] || '') };
+    if (T.way === 'posts' ? S.tonePosts.trim().length < 200 : body.answers.filter(a => a.trim()).length < 3) return toast(T.way === 'posts' ? 'Вставь хотя бы 2–3 поста целиком' : 'Ответь хотя бы на 3 вопроса');
+    const d = await ask(body, 'Изучаю, как ты пишешь…', STYLE_URL()); if (!d?.draft) return;
+    T.draft = d.draft; T.fresh = true; T.build = false; if (T.st) Object.assign(T.draft, { causes: T.st.causes, science: T.st.science }); V.tone(); scrollTo(0, 0); toast('Стиль собран. Проверь и сохрани.');
+  },
+  async toneSave() {
+    T.retry = 'toneSave'; const d = await ask({ act: 'save', style: T.draft || T.st }, 'Сохраняю…', STYLE_URL()); if (!d?.style) return;
+    T.st = d.style; T.draft = null; T.fresh = false; S.toneOn = true; save(); V.tone(); scrollTo(0, 0); toast('Стиль сохранён. Теперь идеи и тексты будут в нём.');
+  },
+  toneRebuild() { T.build = true; V.tone(); scrollTo(0, 0); },
+  toneBack() { T.build = false; T.draft = null; V.tone(); },
+  async toneDel() {
+    if (!(await sure('Удалить твой языковой стиль? Идеи и тексты снова будут писаться обычным языком.'))) return;
+    T.retry = 'toneDel'; const d = await ask({ act: 'delete' }, 'Удаляю…', STYLE_URL()); if (!d) return;
+    T.st = null; T.draft = null; S.toneOn = false; save(); V.tone(); toast('Стиль удалён');
+  },
+  toneAddr(v) { toneEdit().address = v; T.fresh = false; V.tone(); },
+  toneGender(v) { toneEdit().gender = v; T.fresh = false; V.tone(); },
+};
+
 /* ---------- диктовка ---------- */
 let ear = null;
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
+const STT_ERR = { setup: 'Распознавание голоса ещё настраивается.', limit: 'Сейчас слишком много записей. Попробуй через минуту.', silent: 'Не расслышал речь. Попробуй ещё раз, чуть ближе к микрофону.', big: 'Запись слишком длинная. Раздели мысль на части покороче.', code: 'Распознавание работает, когда Мастерконт открыт из бота.' };
+const mmss0 = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+async function sendVoice(wav) {
+  let r, d; try { r = await fetch(API + '/api/stt', { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-mk-type': 'audio/wav', ...auth() }, body: wav }); d = await r.json().catch(() => ({})); } catch { d = { error: 'net' }; }
+  if (d.lines) return d.lines; throw Object.assign(new Error(d.error || 'net'), { why: d.error || 'net' });
+}
 const KEYS = matchMedia('(pointer:coarse)').matches ? 'Есть другой способ: нажми «Перейти к полю», потом значок микрофона на клавиатуре.' : 'Или напиши текст в поле.';
-const FAIL = { 'not-allowed': 'Нет доступа к микрофону. Разреши его для этого сайта в настройках браузера и попробуй снова.', 'audio-capture': 'Микрофон не найден. Проверь, подключён ли он и не занят ли другим приложением.', network: 'Нет связи со службой распознавания речи. Проверь интернет и попробуй снова.' };
+const FAIL = { 'not-allowed': INIT() ? 'Нет доступа к микрофону. Разреши Telegram доступ к микрофону в настройках телефона или компьютера и попробуй снова.' : 'Нет доступа к микрофону. Разреши его для этого сайта в настройках браузера и попробуй снова.', 'audio-capture': 'Микрофон не найден. Проверь, подключён ли он и не занят ли другим приложением.', network: 'Нет связи со службой распознавания речи. Проверь интернет и попробуй снова.' };
 function dict(v) {
   if (ear) return;
+  const server = !!API && (!!INIT() || !browserCanListen); // встроенный браузер Telegram речь не распознаёт
   const idea = v === 'idea', [k, n] = v.split('-'), field = () => app.querySelector(idea ? '[data-in="body"]' : `[data-${k}="${n}"]`), many = idea || n === 'body', named = idea && !S.topic.trim();
   document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="ear" role="dialog" aria-modal="true" aria-labelledby="vt"><div class="box"><div class="h"><i id="vd"></i><b id="vt" aria-live="polite"></b></div>
     <p class="mut" id="vh"></p><div class="said" id="vx"></div><button class="btn alt wide" id="vm" data-act="earMore" hidden>Продолжить диктовку</button><button class="btn alt wide" id="vk" data-act="earKeys" hidden>Перейти к полю</button>
     <div class="row" style="margin-top:12px"><button class="btn alt" data-act="earNo">Отмена</button><button class="btn" id="vo" data-act="earOk" disabled>Готово</button></div>
-    <p class="mut" id="vp" style="margin:12px 0 0;font-size:13px">Речь распознаёт браузер, для этого звук может уходить на серверы его разработчика, например Google или Apple. Мастерконт звук не хранит, остаётся только текст.</p></div></div>`);
-  const hint = named ? 'Сначала назови тему и помолчи пару секунд. Потом рассказывай по одной мысли: после такой же паузы начнётся новый экран.' : many ? 'Рассказывай по одной мысли: после паузы в пару секунд начнётся новый экран.' : 'Говори, текст появится здесь.';
+    <button class="btn alt wide" id="vr" data-act="earAgain" hidden>Отправить ещё раз</button>
+    <p class="mut" id="vp" style="margin:12px 0 0;font-size:13px">${server ? 'Запись уходит на сервер Мастерконта и в сервис распознавания Google Gemini. Мастерконт звук не хранит, остаётся только текст.' : 'Речь распознаёт браузер, для этого звук может уходить на серверы его разработчика, например Google или Apple. Мастерконт звук не хранит, остаётся только текст.'}</p></div></div>`);
+  const hint = server ? (named ? 'Сначала назови тему и сделай паузу. Потом рассказывай по одной мысли. Когда закончишь, нажми «Готово».' : 'Говори. Когда закончишь, нажми «Готово».')
+    : named ? 'Сначала назови тему и помолчи пару секунд. Потом рассказывай по одной мысли: после такой же паузы начнётся новый экран.' : many ? 'Рассказывай по одной мысли: после паузы в пару секунд начнётся новый экран.' : 'Говори, текст появится здесь.';
   const set = (t, h, on) => { $('#vt').textContent = t; $('#vh').textContent = h; $('#vd').className = on ? 'on' : ''; };
-  let slow; const me = { v, idea, many, field, lines: [] };
+  let slow; const me = { v, idea, many, field, lines: [], server };
+  if (server) {
+    const r = record({
+      send: sendVoice,
+      onTick(t, p) { if (ear !== me || me.wait) return; $('#vt').textContent = `Слушаю ${mmss0(t)}`; $('#vd').style.transform = `scale(${1 + Math.min(1, p * 3) * 0.6})`; $('#vo').disabled = t < 1; },
+      onState(st) {
+        if (ear !== me) return; clearTimeout(slow);
+        if (st === 'start') set('Включаю микрофон…', 'Если Telegram спросит про микрофон, разреши.', false);
+        if (st === 'on') { set('Слушаю 0:00', hint, true); $('#vx').innerHTML = '<p class="mut">Текст появится после «Готово».</p>'; }
+        if (st === 'wait') { set('Распознаю речь…', 'Обычно это занимает несколько секунд.', false); $('#vd').style.transform = ''; $('#vr').hidden = true; }
+        if (st === 'max') { toast('Запись дошла до двух минут, распознаю'); earOk(); }
+      },
+      onFail(code) { if (ear !== me) return; set('Запись не включилась', `${FAIL[code] || 'Здесь запись звука недоступна.'} ${KEYS}`, false); $('#vk').hidden = false; $('#vp').hidden = true; },
+    });
+    ear = Object.assign(me, r, { end() { clearTimeout(slow); }, failed(why) { set('Не получилось распознать', STT_ERR[why] || 'Проверь интернет и нажми «Отправить ещё раз».', false); $('#vr').hidden = ['silent', 'big', 'code', 'setup'].includes(why); $('#vk').hidden = why !== 'setup'; $('#vo').disabled = true; } });
+    $('#ear [data-act="earNo"]').focus(); return;
+  }
   const l = listen({
     onText(lines, draft) { me.lines = lines; if (ear !== me) return; $('#vo').disabled = !lines.length; const x = $('#vx'); x.innerHTML = many ? lines.map((t, i) => `<p class="${draft && i === lines.length - 1 ? 'dr' : ''}">${named && !i ? '<small>Тема</small>' : ''}${esc(cap1(t))}</p>`).join('') : `<p class="${draft ? 'dr' : ''}">${esc(lines.join(' '))}</p>`; x.scrollTop = x.scrollHeight; },
     onState(s) {
@@ -387,10 +472,12 @@ function dict(v) {
   ear = Object.assign(me, l, { end() { clearTimeout(slow); } }); $('#ear [data-act="earNo"]').focus();
 }
 function earNo() { if (!ear) return; const e = ear; ear = null; e.end(); e.cancel(); $('#ear').remove(); }
-async function earOk() {
-  const e = ear; if (!e || e.wait) return; e.wait = true; $('#vo').disabled = true; $('#vt').textContent = 'Сохраняю текст…';
-  const lines = await e.stop(); if (ear !== e) return; earNo(); if (lines.length) put(e, lines);
+async function earOk(again) {
+  const e = ear; if (!e || e.wait) return; e.wait = true; $('#vo').disabled = true; $('#vt').textContent = e.server ? 'Распознаю речь…' : 'Сохраняю текст…';
+  let lines; try { lines = await (again ? e.again() : e.stop()); } catch (x) { if (ear === e) { e.wait = false; e.failed(x.why); } return; }
+  if (ear !== e) return; earNo(); if (lines.length) put(e, lines); else if (e.server) toast('Запись получилась пустой. Попробуй ещё раз.');
 }
+const earAgain = () => earOk(true);
 function put(e, lines) {
   const add = (was, t, sep) => was.trim() ? was.trimEnd() + sep + t : cap1(t);
   if (e.idea) {
@@ -405,22 +492,24 @@ function put(e, lines) {
   f.value = t; f.dispatchEvent(new Event('input', { bubbles: true }));
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') earNo(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && ear) ear.lines.length ? earOk() : earNo(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden || !ear || ear.wait) return; if (ear.server ? ear.seconds() >= 1 : ear.lines.length) earOk(); else earNo(); });
 
 const A = {
   go, play: () => player.playing ? player.stop() : player.play(),
-  async start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
+  async start(v) { if (['new', 'voice', 'ideas'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null, sources: [] }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; touch(); } go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
   niche(v) { S.niche = v; save(); const y = scrollY; V.ideas(); scrollTo(0, y); },
   take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
   async invent() { if (!S.blog.trim()) return toast('Напиши, о чём твой блог'); const r = await ask({ mode: 'ideas', niche: S.blog, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
   async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
-  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : 'write'](); },
-  dict, earOk, earNo, earMore() { $('#vm').hidden = true; ear.more(); }, earKeys() { const f = ear.field; earNo(); f()?.focus(); },
+  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : 'write'](); },
+  openurl(v) { try { TG().openLink(v); } catch { open(v, '_blank'); } },
+  ...TONE,
+  dict, earOk: () => earOk(), earAgain, earNo, earMore() { $('#vm').hidden = true; ear.more(); }, earKeys() { const f = ear.field; earNo(); f()?.focus(); },
   format(v) { S.format = v; save(); V.idea(); }, hook(v) { S.hook = v; S.ownHook = ''; save(); $('#hooks').innerHTML = hookBox(); },
   build() {
     if (!S.topic.trim()) return toast('Напиши, о чём ролик'); if (!bodyLines().length) return toast('Добавь хотя бы одну строку: о чём расскажем');
     if (S.ownHook?.trim()) S.hook = S.ownHook.trim(); else if (!hooks().includes(S.hook)) S.hook = hooks()[0];
-    makeScenes(); go('text'); if (S.scenes.some(s => s.text.includes('…'))) toast('В тексте остались многоточия. Впиши вместо них своё.');
+    makeScenes(); go('text'); if (S.scenes.some(s => s.text.includes('…'))) toast('В тексте остались многоточия. Впиши вместо них своё.'); else if (S.scenes.some(s => s.text.includes('(проверить)'))) toast('Есть пометка «(проверить)». Проверь факт или убери его.');
   },
   hl(v) { const [i, k] = v.split(',').map(Number), h = S.scenes[i].hl; S.scenes[i].hl = h.includes(k) ? h.filter(x => x !== k) : [...h, k]; touch(); $('#ws' + i).innerHTML = chips(i); },
   del(v) { S.scenes.splice(+v, 1); S.caps = null; touch(); V.text(); },
@@ -453,6 +542,8 @@ document.addEventListener('input', e => {
   if (t.dataset.in) { S[t.dataset.in] = t.value; save(); if (['topic', 'body'].includes(t.dataset.in)) { if (!S.ownHook && !hooks().includes(S.hook)) S.hook = hooks()[0] || ''; $('#hooks').innerHTML = hookBox(); } if (t.dataset.in === 'ownHook') app.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', !t.value && p.dataset.v === S.hook)); if (t.dataset.in === 'handle') touch(); if (t.dataset.in === 'tags') { S.caps = null; save(); } }
   if (t.dataset.sc) { const s = S.scenes[t.dataset.sc], was = words(s.text), marked = s.hl.map(i => was[i]); s.text = t.value; const now = words(s.text); s.hl = now.length === was.length ? s.hl : now.map((w, i) => marked.includes(w) ? i : -1).filter(i => i >= 0); S.caps = null; touch(); $('#ws' + t.dataset.sc).innerHTML = chips(t.dataset.sc); lenNote(); }
   if (t.dataset.cap) { S.caps[t.dataset.cap] = t.value; save(); count(t); }
+  if (t.dataset.tf) toneEdit()[t.dataset.tf] = t.value;
+  if (t.dataset.tq) { S.toneAns[t.dataset.tq] = t.value; save(); }
 });
 addEventListener('load', async () => {
   const tg = TG(); if (tg?.initData !== undefined) { try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); } catch {} }
