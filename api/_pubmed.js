@@ -4,9 +4,21 @@
 const EU = () => process.env.PUBMED_URL || 'https://eutils.ncbi.nlm.nih.gov/entrez/eutils';
 const strip = s => String(s ?? '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 
+// Без ключа PubMed разрешает 3 запроса в секунду, иначе отвечает 429 (20.12 так терялись все источники).
+// Поэтому запросы идут не чаще раза в 400 мс, а на 429 и 503 пробуем ещё раз через секунду.
+let last = 0;
+async function get(url) {
+  for (let i = 0; ; i++) {
+    const wait = last + 400 - Date.now(); if (wait > 0) await new Promise(ok => setTimeout(ok, wait));
+    last = Date.now();
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (![429, 503].includes(r.status) || i >= 2) return r;
+    await new Promise(ok => setTimeout(ok, 1100 * (i + 1)));
+  }
+}
 const PT = '(meta-analysis[pt] OR systematic review[pt] OR randomized controlled trial[pt] OR review[pt])';
 async function search(term, n) {
-  const s = await fetch(`${EU()}/esearch.fcgi?db=pubmed&retmode=json&sort=relevance&tool=masterkont&retmax=${n}&term=${encodeURIComponent(term)}`, { signal: AbortSignal.timeout(8000) });
+  const s = await get(`${EU()}/esearch.fcgi?db=pubmed&retmode=json&sort=relevance&tool=masterkont&retmax=${n}&term=${encodeURIComponent(term)}`);
   if (!s.ok) throw new Error(`esearch ${s.status}`);
   return ((await s.json()).esearchresult?.idlist || []).filter(x => /^\d{1,9}$/.test(x));
 }
@@ -24,7 +36,7 @@ export async function studies(queries, n = 8) {
     }
     ids.splice(n);
     if (!ids.length) return [];
-    const f = await fetch(`${EU()}/efetch.fcgi?db=pubmed&retmode=xml&rettype=abstract&tool=masterkont&id=${ids.join(',')}`, { signal: AbortSignal.timeout(8000) });
+    const f = await get(`${EU()}/efetch.fcgi?db=pubmed&retmode=xml&rettype=abstract&tool=masterkont&id=${ids.join(',')}`);
     if (!f.ok) throw new Error(`efetch ${f.status}`);
     const xml = await f.text();
     return xml.split(/<PubmedArticle[\s>]/).slice(1).map(a => ({
