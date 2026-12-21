@@ -86,7 +86,11 @@ export default async function handler(req, res) {
     return res.status(200).json({ daily: { on, niche } });
   }
   // Готовый текст (пост) отдельным сообщением: в канал или себе в чат.
-  if (b.act === 'text') { const out = await sendText(b, user); return res.status(out.c).json(out.body); }
+  if (b.act === 'text') {
+    if (b.photo !== undefined && !PHOTO.test(String(b.photo))) return no(400, 'path');
+    const out = await sendText(b, user); if (b.photo) await remove(out.url || String(b.photo));
+    return res.status(out.c).json(out.body);
+  }
   if (b.act === 'draft') {
     if (!/^[\w-]{8,20}$/.test(String(b.d || ''))) return no(400, 'draft');
     return res.status(200).json({ idea: (await readJSON(`drafts/${b.d}.json`))?.idea || null });
@@ -117,13 +121,24 @@ async function note(chat, text) {
 }
 
 // b.to === 'me': текст приходит в личный чат с ботом, иначе публикуется в подключённый канал. С оформлением, если оно есть.
+// b.photo: обложка поста (путь в хранилище). Короткий текст встаёт подписью под картинкой, длинный (больше 1024) идёт следом.
 async function sendText(b, user) {
-  const no = (c, error) => ({ c, body: { error } }), text = String(b.text ?? '').trim();
+  const no = (c, error, url) => ({ c, body: { error }, url }), text = String(b.text ?? '').trim();
   if (!text) return no(400, 'empty');
   if (vis(text) > 4096 || text.length > 12000) return no(400, 'long'); // больше одно сообщение Telegram не берёт
   try {
     const me = b.to === 'me', ch = me ? { id: user.id } : await readJSON(chanPath(user.id)); if (!ch) return no(409, 'channel');
-    const m = await tg('sendMessage', { chat_id: ch.id, ...fmt(text), link_preview_options: { is_disabled: true } });
+    let m;
+    if (b.photo) {
+      const f = await readFile(String(b.photo)); if (!f) return no(404, 'file');
+      if (f.buf.length > PMAX) return no(413, 'big', f.url);
+      const fd = new FormData(), long = vis(text) > 1024; fd.set('chat_id', String(ch.id)); fd.set('photo', new Blob([f.buf], { type: 'image/jpeg' }), 'oblozhka.jpg');
+      if (!long) for (const [k, v] of Object.entries(capOf(text))) fd.set(k, v);
+      m = await tg('sendPhoto', fd, { form: true, timeout: 55000 });
+      if (long) await tg('sendMessage', { chat_id: ch.id, ...fmt(text), link_preview_options: { is_disabled: true } });
+      return { c: 200, body: me ? { ok: true } : { ok: true, link: postLink(ch, m.message_id), title: ch.title }, url: f.url };
+    }
+    m = await tg('sendMessage', { chat_id: ch.id, ...fmt(text), link_preview_options: { is_disabled: true } });
     return { c: 200, body: me ? { ok: true } : { ok: true, link: postLink(ch, m.message_id), title: ch.title } };
   } catch (e) { console.error('text', e.name, e.code, e.message); return no(502, why(e)); }
 }

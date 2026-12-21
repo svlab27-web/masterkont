@@ -128,3 +128,6 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .tgmsg blockquote{margin:2px 0;padding:4px 10px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 12%,#fff);border-radius:0 6px 6px 0;white-space:pre-wrap}
 .tgmsg blockquote b{color:color-mix(in srgb,var(--acc) 70%,#000)}
 .tgmsg a{color:#2481CC;text-decoration:none;pointer-events:none}
+/* Картинка по описанию и обложка поста */
+.drw{margin:14px 0 0}.drw img{width:100%;border-radius:14px;display:block}.drw figcaption{margin-top:6px}
+.tgcover{display:block;width:100%;border-radius:14px 14px 0 0;margin-bottom:-4px}

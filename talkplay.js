@@ -4,9 +4,9 @@
 // так зритель не замечает скачка («jump cut»). Титры из расшифровки, по 2–4 слова, в выбранном стиле.
 // Перебивки: на некоторых фразах на 1–1,5 с вместо лица идёт видео или фото по теме (голос продолжается), с медленным приближением.
 // «Вредное» можно приглушить по цвету. Единый тёплый цвет и затемнение по краям делают лицо и перебивки одной съёмкой.
-import { Player, W, H, drawText, drawCover, wake, words } from './engine.js?v=2612211935';
-import { musicBuffer } from './sound.js?v=2612211935';
-import { joinAudio } from './talk.js?v=2612211935';
+import { Player, W, H, drawText, drawCover, wake, words } from './engine.js?v=2612212055';
+import { musicBuffer } from './sound.js?v=2612212055';
+import { joinAudio } from './talk.js?v=2612212055';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const syl = w => Math.max(1, (w.match(/[аеёиоуыэюяaeiouy]/giu) || []).length) + (/[,.!?…:;]$/.test(w) ? 0.6 : 0);

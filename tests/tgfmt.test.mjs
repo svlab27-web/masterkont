@@ -109,3 +109,18 @@ test('state отдаёт цвет канала для предпросмотра
   const r = await call(mini, { act: 'state', init: own });
   assert.equal(r.body.channel.color, 9); assert.equal(r.body.channel.title, 'Канал');
 });
+test('пост с обложкой: короткий текст подписью под картинкой, файл удалён', async () => {
+  tgCalls = []; store.set('clips/c1.jpg', { data: Buffer.alloc(500, 1), type: 'image/jpeg' });
+  const r = await call(mini, { act: 'text', to: 'channel', text: '**Сон**\n\n> плашка', photo: 'clips/c1.jpg', init: own });
+  assert.equal(r.code, 200);
+  const ph = tgCalls.find(c => c.method === 'sendPhoto');
+  assert.equal(ph.body.caption, '<b>Сон</b>\n\n<blockquote>плашка</blockquote>'); assert.equal(ph.body.parse_mode, 'HTML');
+  assert.ok(!tgCalls.some(c => c.method === 'sendMessage')); assert.ok(!store.has('clips/c1.jpg'));
+});
+test('пост с обложкой: длинный текст следом отдельным сообщением; чужой путь отклоняется', async () => {
+  tgCalls = []; store.set('clips/c2.jpg', { data: Buffer.alloc(500, 1), type: 'image/jpeg' });
+  await call(mini, { act: 'text', to: 'channel', text: 'слово '.repeat(250), photo: 'clips/c2.jpg', init: own });
+  const ph = tgCalls.find(c => c.method === 'sendPhoto'), m = tgCalls.find(c => c.method === 'sendMessage');
+  assert.equal(ph.body.caption, undefined); assert.ok(m && tgCalls.indexOf(ph) < tgCalls.indexOf(m));
+  assert.equal((await call(mini, { act: 'text', to: 'channel', text: 'x', photo: '../secret.json', init: own })).body.error, 'path');
+});

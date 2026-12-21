@@ -1,8 +1,8 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612211935';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612211935';
-import { listen, record, browserCanListen } from './voice.js?v=2612211935';
-import { NICHES, IDEAS } from './ideas.js?v=2612211935';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612211935';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612212055';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612212055';
+import { listen, record, browserCanListen } from './voice.js?v=2612212055';
+import { NICHES, IDEAS } from './ideas.js?v=2612212055';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612212055';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -179,12 +179,13 @@ async function stAdd(k) {
 
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
-const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст' };
+const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст', draw: 'Картинка' };
 const srcBox = () => srcOf(S);
 const srcOf = X => (X.check?.length ? `<div class="note warn"><b>Проверь перед публикацией</b><ul style="margin:6px 0 0;padding-left:20px">${X.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Подтверждения этому я не нашёл. Проверь или убери из текста.</p></div>` : '') + (X.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${X.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '');
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
 
 const FILM = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M3 11h18M7 7l2 4M12 7l2 4M17 7l2 4"/></svg>';
+const PIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg>';
 const LINES = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 11h14M5 16h9"/></svg>';
 const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-6z"/></svg>';
 const TALK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z"/></svg>';
@@ -237,6 +238,7 @@ const V = {
     ${AI ? item('go', 'talk', TALK, 'Рилс из видео с разговором', 'Говори как есть: уберу паузы и «э-э», добавлю титры') : ''}
     ${item('go', 'style', 'Аа', 'Стиль', `${P ? P.n : 'Свой цвет'}, шрифт «${(FONTS[S.font] || FONTS.wide).n}»`)}
     ${AI ? item('go', 'post', LINES, 'Текст', 'Пост для канала твоим голосом') : ''}
+    ${AI ? item('drawFrom', 'home', PIC, 'Картинка', 'Нарисую по описанию, без надписей') : ''}
     ${item('go', 'pub', SEND, 'Публикация', 'Канал в Telegram, ролик и карусель')}`;
   },
   idea() {
@@ -269,7 +271,7 @@ const V = {
   },
   media() {
     app.innerHTML = `${restoring ? '<p class="note" role="status">Достаю фото и видео черновика…</p>' : ''}<label class="drop">Выбрать фото и видео<span>Можно сразу несколько. Лучше вертикальные, от трёх штук.</span><input type="file" id="fl" accept="image/*,video/*" multiple></label>
-    ${!API ? '' : STK ? `<div id="stk" class="stk">${stkHtml()}</div>` : '<button class="btn alt wide" style="margin-top:12px" data-act="stk">Найти в фотобанке</button>'}
+    ${!API ? '' : STK ? `<div id="stk" class="stk">${stkHtml()}</div>` : '<button class="btn alt wide" style="margin-top:12px" data-act="stk">Найти в фотобанке</button>'}${API && AI ? '<button class="btn alt wide" data-act="drawFrom" data-v="media">Нарисовать картинку</button>' : ''}
     ${thumbs()}
     <div class="note">${media.length ? `Порядок здесь такой же, как в ролике. Поменять его можно стрелками, а выбрать фото для конкретного экрана на шаге «Текст на экране».${INIT() && media.some(m => m.type === 'video') ? ' Фото Мастерконт запомнит, а видео после закрытия нужно будет выбрать снова.' : ''}` : `Файлы остаются на твоём устройстве и никуда не отправляются. Мастерконт запомнит ${INIT() ? 'фото вместе с черновиком, а видео после закрытия нужно будет выбрать снова' : 'их вместе с черновиком'}.`}</div>`;
     paintThumbs(); stBind(); bindFiles(0, 'Ролик', () => V.media());
@@ -343,11 +345,29 @@ V.post = () => {
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>
   ${x ? `<h2>Пост</h2><div class="fmtbar"><button class="btn alt" data-act="fmtBold"><b>Ж</b> Жирный</button><button class="btn alt" data-act="fmtQuote">❝ Плашка</button><button class="btn alt" data-act="fmtLink">🔗 Ссылка</button></div>
   <textarea data-in="postText" id="ptext" rows="16" aria-label="Текст поста">${esc(S.postText || '')}</textarea><p class="mut" id="plen"></p>${FMT_HELP}
-  <h2>Так пост будет выглядеть в канале</h2><div class="tgview"><div id="pview" class="tgmsg"></div></div>${chan ? '' : '<p class="mut">Цвет плашек возьмётся из оформления твоего канала. Пока канал не подключён, показываю синим.</p>'}${srcOf(x)}
+  <h2>Так пост будет выглядеть в канале</h2><div class="tgview">${COVER ? `<img class="tgcover" src="${COVER}" alt="Обложка поста">` : ''}<div id="pview" class="tgmsg"></div></div>
+  ${COVER ? '<button class="btn alt wide" data-act="coverOff">Убрать обложку</button>' : AI ? '<button class="btn alt wide" data-act="drawFrom" data-v="post">Нарисовать обложку</button>' : ''}${chan ? '' : '<p class="mut">Цвет плашек возьмётся из оформления твоего канала. Пока канал не подключён, показываю синим.</p>'}${srcOf(x)}
   <button class="btn alt wide" data-act="postCopy">Скопировать пост</button><div id="mebox"></div>` : ''}
   ${AI ? `<button class="go" data-act="go" data-v="tone" style="margin-top:18px"><i>Аа</i><div><b>Мой языковой стиль</b><span>${S.toneOn ? 'Как я пишу тексты за тебя' : 'Научи меня писать так, как пишешь ты'}</span></div></button>` : ''}`;
   plen(); pview(); postFoot(); if (INIT() && chan === undefined) checkChan();
 };
+/* ---------- картинка по описанию (Cloudflare Workers AI, бесплатный дневной запас) ---------- */
+// DRW.img: последняя картинка (data URL) живёт только в памяти; from: откуда пришли (главный экран или «Фото и видео»).
+const DRW = { from: 'home', img: '', alt: '', left: null };
+let COVER = ''; // обложка поста: картинка над текстом в канале
+const drawRes = () => DRW.img ? `<figure class="drw"><img src="${DRW.img}" alt="${esc(DRW.alt)}"><figcaption class="mut">${esc(DRW.alt)}</figcaption></figure>
+  <button class="btn alt wide" data-act="draw">Ещё вариант</button>
+  <button class="btn wide" data-act="drawUse">${DRW.from === 'media' ? 'Добавить в ролик' : 'В ролик или карусель'}</button>
+  ${AI ? '<button class="btn alt wide" data-act="drawCover">Обложка поста</button>' : ''}
+  ${INIT() ? '<button class="btn alt wide" data-act="drawMe">Мне в чат</button>' : `<a class="btn alt wide" href="${DRW.img}" download="kartinka.jpg" style="text-align:center">Сохранить картинку</a>`}<div id="mebox"></div>` : '';
+V.draw = () => {
+  app.innerHTML = `<p>Опиши картинку своими словами, я нарисую. Надписей на ней не будет: текст добавишь в ролике, карусели или посте.</p>
+  <label class="f" for="dq">Что нарисовать</label>${says('in-drawQ', 'что нарисовать', `<textarea id="dq" data-in="drawQ" rows="3" maxlength="300" placeholder="Например: женщина спит в уютной спальне, раннее утро, мягкий свет">${esc(S.drawQ || '')}</textarea>`)}
+  <label class="f">Вид</label>${sel([['photo', 'Как фото'], ['art', 'Иллюстрация']], S.drawKind || 'photo', 'drawKind')}
+  <p class="mut" style="margin-top:6px">Описание уйдёт во внешний ИИ-сервис, личных данных в нём не пиши. Реальных людей, врачей и «до и после» не рисую.</p>
+  <button class="btn ${DRW.img ? 'alt ' : ''}wide" data-act="draw">Нарисовать</button><div id="aiBox"></div><p class="mut" id="dleft">${DRW.left === null ? '' : `Сегодня осталось картинок: ${DRW.left}`}</p><div id="drw">${drawRes()}</div>`;
+};
+const dataBlob = u => fetch(u).then(r => r.blob());
 // Кнопки оформления: оборачивают выделенное в разметку и ставят курсор туда, где удобно продолжить.
 function fmtEdit(fn) {
   const t = $('#ptext'); if (!t) return; const a = t.selectionStart, b = t.selectionEnd, v = t.value, r = fn(v.slice(0, a), v.slice(a, b), v.slice(b));
@@ -430,7 +450,7 @@ function go(s) {
   earNo(); player?.stop(); tp?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
   const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = S.dest === 'carousel' && ['idea', 'carousel'].includes(s) ? `Шаг ${s === 'idea' ? 1 : 2} из 2` : i >= 0 && !(result?.talk && ['ok', 'publish'].includes(s)) ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
 }
-$('#back').onclick = () => { if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+$('#back').onclick = () => { if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.dataset.cap === 'tg' ? tgPlain(t.value).length : t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
 // Safari и Telegram на айфоне и маке (движок WebKit) не слушают настройку сжатия: ролик 35 с в 1080×1920 весит около 67 МБ,
@@ -509,7 +529,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612211935');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612212055');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -647,7 +667,10 @@ async function sendPost(toChan) {
   if (text.length > 4096) return toast('Пост длиннее 4096 знаков, Telegram столько не берёт. Сократи его.');
   if (toChan && !(await sure(`Опубликовать пост в канале «${chan?.title || ''}»?`))) return;
   busy = true; meBox('<p class="note" role="status">Отправляю…</p>'); let d;
-  try { d = await mini({ act: 'text', text, to: toChan ? 'channel' : 'me' }); } catch { d = { error: 'net' }; }
+  try {
+    let photo; if (COVER) photo = (await upTo('clips/oblozhka.jpg', await dataBlob(COVER), 'image/jpeg')).pathname;
+    d = await mini({ act: 'text', text, to: toChan ? 'channel' : 'me', ...(photo ? { photo } : {}) });
+  } catch (e) { d = { error: e.why || 'net' }; }
   busy = false;
   if (d.error) { if (d.error === 'channel') { chan = null; postFoot(); } return meBox(`<p class="note warn">${(toChan ? POST_ERR : ME_ERR)[d.error] || (d.error === 'long' ? 'Пост длиннее 4096 знаков. Сократи его.' : 'Не получилось отправить. Попробуй ещё раз.')}</p>`); }
   if (!toChan) { meBox('<div class="note">Пост в чате с ботом.</div><button class="btn alt wide" data-act="closeapp">Перейти в чат</button>'); return toast('Пост в чате с ботом'); }
@@ -668,7 +691,7 @@ async function useIdea(x, ask = true) {
   Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [] }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
-const AI_ERR = { limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
+const AI_ERR = { imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Бесплатный запас картинок у Cloudflare на сегодня закончился. Завтра будет новый.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
 const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
 let asking = false;
 async function ask(body, wait, url = AI) {
@@ -818,7 +841,7 @@ const A = {
   take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
   async invent() { if (!S.blog.trim()) return toast('Напиши, о чём твой блог'); const r = await ask({ mode: 'ideas', niche: S.blog, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
   async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
-  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : 'write'](); },
+  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'draw' ? 'draw' : 'write'](); },
   sFormat(v) { S.sFormat = v; save(); const y = scrollY; V.scenario(); scrollTo(0, y); },
   async scenWrite() {
     if (!S.sTopic?.trim()) return toast('Сначала напиши тему');
@@ -841,6 +864,28 @@ const A = {
   },
   async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('[data-in="postText"]'); t.focus(); t.select(); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
   postMe: () => sendPost(false), postChan: () => sendPost(true),
+  drawFrom(v) { DRW.from = v; go('draw'); },
+  drawKind(v) { S.drawKind = v; save(); app.querySelectorAll('[data-act=drawKind]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
+  async draw() {
+    const q = (S.drawQ || '').trim(); if (q.length < 3) return toast('Опиши, что нарисовать');
+    const d = await ask({ act: 'draw', q, kind: S.drawKind || 'photo' }, 'Рисую картинку…', API + '/api/img');
+    if (d?.left !== undefined) DRW.left = d.left; if (!d?.img) { const e = $('#dleft'); if (e && DRW.left !== null) e.textContent = `Сегодня осталось картинок: ${DRW.left}`; return; }
+    Object.assign(DRW, { img: d.img, alt: d.alt || q }); if (screen === 'draw') { V.draw(); $('#drw')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  },
+  async drawUse() {
+    if (!DRW.img) return; const m = await addFile(new File([await dataBlob(DRW.img)], `kartinka-${Date.now().toString(36)}.jpg`, { type: 'image/jpeg' }));
+    if (!m) return toast('Не получилось добавить картинку. Попробуй ещё раз.');
+    media.push(m); touch(); if (m.file) keepFile(m.id, m.file); m.file = null;
+    toast('Картинка в «Фото и видео», последней'); go('media');
+  },
+  drawCover() { if (!DRW.img) return; COVER = DRW.img; toast('Обложка готова. Пост выйдет с картинкой над текстом.'); go('post'); },
+  coverOff() { COVER = ''; V.post(); },
+  async drawMe() {
+    if (busy || !DRW.img) return; busy = true; meBox('<p class="note" role="status">Отправляю…</p>'); let err = '';
+    try { const up = await upTo('clips/kartinka.jpg', await dataBlob(DRW.img), 'image/jpeg'); const d = await mini({ act: 'slides', paths: [up.pathname], text: '' }); if (d.error) throw Object.assign(new Error(d.error), { why: d.error }); }
+    catch (e) { err = ME_ERR[e.why] || 'Не получилось отправить. Попробуй ещё раз.'; }
+    busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Картинка'); toast('Картинка в чате с ботом');
+  },
   fmtBold: () => fmtEdit((l, m, r) => { const w = m || 'слова'; return { text: `${l}**${w}**${r}`, from: l.length + 2, to: l.length + 2 + w.length }; }),
   // плашка: знак «> » в начале каждой выделенной строки; если он там уже есть, убираем (повторное нажатие снимает плашку)
   fmtQuote: () => fmtEdit((l, m, r) => {
@@ -889,7 +934,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612211935'), TP = () => import('./talkplay.js?v=2612211935');
+const TK = () => import('./talk.js?v=2612212055'), TP = () => import('./talkplay.js?v=2612212055');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
