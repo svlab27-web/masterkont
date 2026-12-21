@@ -26,8 +26,15 @@ test('рисует: описание по-английски с правилам
   assert.equal(r.code, 200); assert.equal(r.body.img, 'data:image/jpeg;base64,/9j/AAAA'); assert.equal(r.body.alt, 'Женщина спит в спальне'); assert.equal(r.body.left, 1);
   const c = calls.find(x => x.url.includes('cloudflare'));
   assert.ok(c.url.endsWith('/accounts/acc1/ai/run/@cf/black-forest-labs/flux-1-schnell')); assert.equal(c.o.headers.authorization, 'Bearer cftok');
-  const p = JSON.parse(c.o.body).prompt; assert.ok(p.startsWith('A woman sleeping')); assert.ok(/photorealistic/.test(p) && /No text/.test(p));
+  const p = JSON.parse(c.o.body).prompt; assert.ok(p.startsWith('A woman sleeping')); assert.ok(/editorial lifestyle photograph/.test(p) && /No text/.test(p));
   assert.ok(/надписей/.test(PROMPT) && /врачей/.test(PROMPT) && /до и после/.test(PROMPT));
+  assert.ok(/warm light color palette/.test(p) && /no blue or teal tones/.test(p), 'тёплая светлая гамма в каждом описании');
+});
+test('холодные слова помощника заменяются тёплыми', async () => {
+  const { toPrompt } = await imp('api/img.js'); const save = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ prompt: 'A bedroom at night, blue moonlight, cold grey walls', alt: 'Спальня ночью' }) } }] }));
+  const { prompt } = await toPrompt('ночь', 'photo'); globalThis.fetch = save;
+  assert.ok(prompt.startsWith('A bedroom at night, warm warm lamplight, warm beige walls'), prompt); assert.ok(!/moonlight|cold/i.test(prompt.split('. stylish')[0]));
 });
 test('лимит в день: после двух картинок отказ day, Cloudflare не зовём', async () => {
   await call({ act: 'draw', q: 'утро, кофе' }); calls = [];
