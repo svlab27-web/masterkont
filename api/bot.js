@@ -23,7 +23,9 @@ async function howToChannel(uid) {
 3. Найди меня${name} и оставь право публиковать сообщения.
 Когда добавишь, я напишу сюда.
 
-Если я уже администратор, а сообщения «Канал подключён» не было, перешли мне любой пост из канала.`;
+Если я уже администратор, а сообщения «Канал подключён» не было:
+• у открытого канала просто напиши мне его адрес, например @moy_kanal или https://t.me/moy_kanal;
+• или перешли мне любой пост из канала кнопкой «Переслать», не скрывая отправителя. Скопированный текст не подойдёт: по нему не видно, из какого он канала.`;
 }
 
 async function welcome(chat) {
@@ -57,6 +59,8 @@ ${lines}
 
 Призыв: ${esc(x.cta)}${x.body.includes('…') ? '\n\nВместо многоточий впиши своё в Мастерконте.' : ''}${x.check?.length ? `\n\nПроверь перед публикацией, подтверждения я не нашёл:\n${x.check.map(c => `• ${esc(c)}`).join('\n')}` : ''}${x.sources?.length ? `\n\nИсточники:\n${x.sources.map(s => `• ${esc(s.title)} (${esc(s.year)}) https://pubmed.ncbi.nlm.nih.gov/${s.pmid}/`).join('\n')}` : ''}`,
   [[{ text: 'Открыть в Мастерконте', web_app: { url: draftUrl(id) } }], [{ text: 'Другой вариант', callback_data: `again:${id}` }]]);
+  // скопированный из канала текст бот видит как идею: если канала ещё нет, коротко напоминаем, как его подключить
+  if (!(await readJSON(chanPath(chat)))) await say(chat, 'Канал пока не подключён. Если ты хочешь подключить его, а это была не идея ролика, нажми /channel: там простые способы.').catch(() => {});
 }
 
 // Запомнить канал, куда публиковать, и сообщить владельцу.
@@ -73,7 +77,7 @@ async function channelEvent(m) {
   if (m.chat?.type !== 'channel') return;
   const st = m.new_chat_member?.status, ch = m.chat;
   if (st === 'administrator') {
-    if (!isOwner(m.from?.id)) return console.log('канал добавил не владелец', m.from?.id);
+    if (!isOwner(m.from?.id)) { console.log('канал добавил не владелец', m.from?.id); return say(m.from.id, `Меня добавили в канал «${esc(ch.title)}», но этот бот пока работает только для автора, поэтому публиковать туда я не буду.`).catch(() => {}); }
     if (m.new_chat_member.can_post_messages === false) return say(m.from.id, NO_POST(ch.title)).catch(() => {});
     return connect(ch, m.from.id);
   }
@@ -83,16 +87,24 @@ async function channelEvent(m) {
   }
 }
 
-// Второй способ: владелец пересылает боту пост из канала. Нужен, если событие о назначении не дошло,
-// например бота сделали администратором до того, как его настроили.
+// Второй и третий способы: владелец пересылает боту пост из канала или пишет адрес открытого канала (@имя, t.me/имя).
+// Нужны, если событие о назначении не дошло, например бота сделали администратором до того, как его настроили.
 async function channelByForward(chat, from, ch) {
   let bot = null, mine = false;
   try { bot = await tg('getChatMember', { chat_id: ch.id, user_id: (await botMe()).id }); } catch (e) { console.log('канал по пересылке', e.message); }
-  if (bot?.status !== 'administrator') return say(chat, `Я пока не администратор канала «${esc(ch.title)}».\n\n${await howToChannel(chat)}`);
+  if (bot?.status !== 'administrator') return say(chat, `Я пока не администратор канала «${esc(ch.title)}», поэтому подключить его не могу.\n\n${await howToChannel(chat)}`);
   if (bot.can_post_messages === false) return say(chat, NO_POST(ch.title));
   try { mine = ['creator', 'administrator'].includes((await tg('getChatMember', { chat_id: ch.id, user_id: from })).status); } catch {}
   if (!mine) return say(chat, `Ты не администратор канала «${esc(ch.title)}», поэтому подключить его нельзя.`);
   return connect(ch, from);
+}
+
+async function channelByName(chat, from, name) {
+  let ch = null;
+  try { ch = await tg('getChat', { chat_id: '@' + name }); } catch (e) { console.log('канал по имени', e.message); }
+  if (!ch) return say(chat, `Канал @${esc(name)} не нашёлся. Проверь адрес. Если канал закрытый (без @имени), сделай меня администратором в нём.\n\n${await howToChannel(chat)}`);
+  if (ch.type !== 'channel') return say(chat, `@${esc(name)} это не канал. Напиши адрес своего канала.`);
+  return channelByForward(chat, from, ch);
 }
 
 async function message(msg) {
@@ -101,9 +113,16 @@ async function message(msg) {
   if (!isOwner(msg.from?.id)) { console.log('чужой пользователь', msg.from?.id); return say(chat, `Этот бот пока работает только для автора.\nТвой номер в Telegram: <code>${msg.from?.id}</code>`); }
   const text = (msg.text || '').trim();
   if (/^\/(start|help)\b/.test(text)) return welcome(chat);
+  // адрес открытого канала: «@имя», «t.me/имя» или «/channel @имя»
+  const at = /^(?:\/channel\s+)?(?:@|(?:https?:\/\/)?t(?:elegram)?\.me\/)([A-Za-z][\w]{3,31})\/?$/i.exec(text)?.[1];
+  if (at) return channelByName(chat, msg.from.id, at);
   if (/^\/channel\b/.test(text)) return say(chat, await howToChannel(chat));
   const fwd = msg.forward_origin?.type === 'channel' ? msg.forward_origin.chat : msg.forward_from_chat?.type === 'channel' ? msg.forward_from_chat : null;
   if (fwd) return channelByForward(chat, msg.from.id, fwd);
+  // пересылка, но не из канала (или отправитель скрыт): Telegram не говорит, откуда пост, поэтому подсказываем, а не пишем идею
+  if (msg.forward_origin || msg.forward_date) return say(chat, `Это пересланное сообщение, но Telegram не показал мне, из какого оно канала (так бывает, если отправитель скрыт или пост переслан не из канала).
+
+${await howToChannel(chat)}`);
   if (msg.photo || msg.video || msg.document || msg.animation || msg.video_note) return say(chat, 'Фото и видео загружай в Мастерконте, там из них соберётся ролик. Сюда их отправлять не нужно: Telegram не отдаёт боту файлы больше 20 МБ.', OPEN);
   if (msg.voice || msg.audio) return voice(chat, msg.voice || msg.audio, !!msg.voice);
   if (text.length < 4 || text.startsWith('/')) return welcome(chat);
