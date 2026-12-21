@@ -28,3 +28,10 @@ test('«берегите себя» в конце убирается, запре
   assert.ok(x.post.endsWith('Берите на заметку.'), x.post);
   assert.ok(PROMPT.includes('вместо таблетки'));
 });
+test('«Давайте разберёмся», двойная запятая и второй призыв убираются', async () => {
+  const save = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Сок', hook: 'Сок не чистит', post: '«Соки чистят?» — спрашивают меня. Давайте разберёмся без мракобесия.\n\nПечень справляется сама.\n\nА вы пробовали детокс? Делитесь в комментариях!', cta: 'Пробовала соки?' }] }) } }] }));
+  const [x] = await askAI({ mode: 'post', topic: 'сок' }); globalThis.fetch = save;
+  assert.equal(x.post, '«Соки чистят?», спрашивают меня.\n\nПечень справляется сама.');
+  assert.ok(PROMPT.includes('сама через это проходила'));
+});
