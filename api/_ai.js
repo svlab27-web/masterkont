@@ -69,8 +69,13 @@ export const POST = `Ты редактор постов для Telegram-кана
 Поля:
 ${F_TOPIC}
 - hook: первая строка поста, до 12 слов. Из неё понятно, о чём пост, и хочется читать дальше.
-- post: текст поста после первой строки, от 600 до 1200 знаков, 3–5 абзацев, между абзацами пустая строка. В каждом абзаце одна мысль. Первую строку и призыв сюда не повторяй. ${NO_DASH} Без хештегов, разметки и списков со звёздочками. Эмодзи нет, скобки «)))» ставь, только если они есть в манере автора.
-- cta: последняя строка поста, что сделать читателю, до 12 слов. Не повторяет текст.
+- post: текст поста после первой строки, от 600 до 1200 знаков, между абзацами пустая строка. В каждом абзаце одна мысль. Первую строку и призыв сюда не повторяй. ${NO_DASH} Без хештегов и списков со звёздочками. Эмодзи нет, скобки «)))» ставь, только если они есть в манере автора.
+  Оформление, чтобы пост легко читался с телефона:
+  • Сначала 1–2 коротких абзаца от первого лица: с чего всё началось или что автор видит у своих людей.
+  • Дальше 2–4 смысловых блока. Каждый блок открывает строка-плашка: строка начинается с «> », потом номер ❶ ❷ ❸ ❹, пробел и жирный (между двумя звёздочками **) вопрос или слова читателя в кавычках «». Например: > ❶ **«К обеду уже нет сил»**
+  • Под плашкой после пустой строки 1–3 предложения: ответ, причина или что делать.
+  • Жирным (**…**) выделяй только эти вопросы в плашках, больше нигде.
+- cta: последняя строка поста, до 12 слов. Лучше всего простой вопрос, на который легко ответить в комментариях (например, какой из пунктов про читателя). Не повторяет текст.
 - sources: номера исследований из <исследования>, на которые опирается пост. Если исследований не дали, пустой список.
 В правилах ниже «зритель» это читатель, «слайды» это абзацы поста, «первая фраза» это hook. Пометку «(проверить)» ставь в конце предложения, перед точкой.
 ${RULES}
@@ -212,16 +217,20 @@ function scenarioIdea(x, sources) {
 }
 // Пост: первая строка, текст абзацами через пустую строку, призыв. Без хештегов и разметки.
 const norm = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\d]/gu, '');
+const bare = s => String(s ?? '').replace(/^> /gm, '').replace(/\*\*/g, ''); // текст без оформления: для сверки фактов и повторов
 const sentences = t => t.split(/\n+/).flatMap(p => p.split(/(?<=[.!?…]|\){2})\s+(?=[^a-zа-яё])/u)).map(s => s.trim()).filter(Boolean);
 function postIdea(x, sources) {
   const hook = clean(x.hook, 120), cta = dot(clean(x.cta, 120)), same = (a, b) => norm(a.replace(MARK, '')) === norm(b.replace(MARK, ''));
   // пометку после точки переносим перед точкой, чтобы она осталась в своём предложении
-  const ps = String(x.post ?? '').replace(/#[\p{L}\d_]+/gu, '').split('\n').map(p => clean(p, 4000).replace(/([.!?…])\s*\(проверить\)/g, ' (проверить)$1')).filter(Boolean);
-  if (ps.length > 1 && same(ps[0], hook)) ps.shift(); // первую строку и призыв ИИ иногда повторяет в тексте
-  if (ps.length > 1 && same(ps.at(-1), cta)) ps.pop();
+  // плашка («> » в начале строки) и **жирный** остаются, остальная разметка чистится как раньше
+  const line = p => { const q = /^\s*>/.test(p), b = []; const t = clean(p.replace(/^\s*>\s*/, '').replace(/\*\*([^*\n]+?)\*\*/g, (_, w) => `\u0001${b.push(w) - 1}\u0002`), 4000)
+    .replace(/\u0001(\d+)\u0002/g, (_, i) => `**${clean(b[+i], 300)}**`).replace(/([.!?…])\s*\(проверить\)/g, ' (проверить)$1'); return t && q ? `> ${t}` : t; };
+  const ps = String(x.post ?? '').replace(/#[\p{L}\d_]+/gu, '').split('\n').map(line).filter(Boolean);
+  if (ps.length > 1 && same(bare(ps[0]), hook)) ps.shift(); // первую строку и призыв ИИ иногда повторяет в тексте
+  if (ps.length > 1 && same(bare(ps.at(-1)), cta)) ps.pop();
   let post = ps.join('\n\n');
   if (post.length > 3500) post = post.slice(0, 3500).replace(/[^.!?…]*$/, ''); // с первой строкой и призывом пост влезает в сообщение Telegram (4096)
-  const check = [...[hook].filter(marked).map(un), ...sentences(post).filter(marked).map(r => r.replace(MARK, '')), ...[cta].filter(marked).map(un)];
+  const check = [...[hook].filter(marked).map(un), ...sentences(bare(post)).filter(marked).map(r => r.replace(MARK, '')), ...[cta].filter(marked).map(un)];
   return { format: 'post', topic: dot(clean(x.topic, 70)), hook: un(hook), post: post.replace(MARK, ''), cta: un(cta), ...tail(sources, check) };
 }
 const MAKE = { ideas: slideIdea, text: slideIdea, scenario: scenarioIdea, post: postIdea };
@@ -229,7 +238,7 @@ const MAKE = { ideas: slideIdea, text: slideIdea, scenario: scenarioIdea, post: 
 const ROWS = {
   text: x => [x.hook, ...x.body.split('\n')],
   scenario: x => [x.hook, ...x.body.split('\n'), ...x.shots.map(s => s.say).filter(Boolean)],
-  post: x => [x.hook, ...sentences(x.post)],
+  post: x => [x.hook, ...sentences(bare(x.post))],
 };
 const WHAT = { text: undefined, scenario: 'строки сценария короткого ролика о здоровье: первая фраза, надписи на кадрах и слова автора вслух', post: 'предложения поста о здоровье для Telegram-канала' };
 

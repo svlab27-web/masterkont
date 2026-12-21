@@ -120,3 +120,11 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .stk{margin-top:14px}.stk h2{margin-top:0}
 .stg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .stg .brv{flex:none;width:100%;height:auto;aspect-ratio:9/16}
+/* Пост для канала: кнопки оформления и предпросмотр как в Telegram, плашки в цвете канала (--acc) */
+.fmtbar{display:flex;gap:8px;margin:0 0 8px}.fmtbar .btn{flex:1;padding:9px 6px;font-size:14px;margin:0}
+.fmth{font-size:13px;margin-top:4px}
+.tgview{background:#DCE8D2;border-radius:16px;padding:14px 12px}
+.tgmsg{background:#fff;color:#000;border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
+.tgmsg blockquote{margin:2px 0;padding:4px 10px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 12%,#fff);border-radius:0 6px 6px 0;white-space:pre-wrap}
+.tgmsg blockquote b{color:color-mix(in srgb,var(--acc) 70%,#000)}
+.tgmsg a{color:#2481CC;text-decoration:none;pointer-events:none}

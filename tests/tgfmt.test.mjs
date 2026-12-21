@@ -1,0 +1,111 @@
+// Запуск: npm test. Оформление постов для Telegram (tgfmt.js) и как сервер его отправляет. Без сети.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+
+const imp = p => import(new URL('../' + p, import.meta.url).href);
+process.env.BOT_TOKEN = '123:TEST';
+process.env.BLOB_READ_WRITE_TOKEN = 'x';
+process.env.MK_TG_USERS = '111';
+
+const store = new Map();
+globalThis.__mkBlob = {
+  get: async p => store.has(p) ? { stream: new Response(store.get(p).data).body, blob: { url: 'https://blob/' + p, contentType: store.get(p).type } } : null,
+  put: async (p, data, o) => { store.set(p, { data, type: o.contentType }); return { pathname: p }; },
+  del: async url => { store.delete(url.replace('https://blob/', '')); },
+  list: async () => ({ blobs: [] }),
+};
+let tgCalls = [];
+globalThis.fetch = async (url, o = {}) => {
+  url = String(url);
+  if (url.includes('api.telegram.org')) {
+    const method = url.split('/').pop(), body = o.body instanceof FormData ? Object.fromEntries(o.body.entries()) : JSON.parse(o.body || '{}');
+    tgCalls.push({ method, body });
+    if (method === 'getChat') return new Response(JSON.stringify({ ok: true, result: { id: body.chat_id, accent_color_id: 9 } }));
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 7 } }));
+  }
+  return new Response('{}', { status: 404 });
+};
+function initFor(id) {
+  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id }) });
+  const check = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const key = crypto.createHmac('sha256', 'WebAppData').update(process.env.BOT_TOKEN).digest();
+  p.set('hash', crypto.createHmac('sha256', key).update(check).digest('hex')); return p.toString();
+}
+const resMock = () => { const r = { code: 0, body: null }; r.setHeader = () => {}; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; return r; }; r.end = () => r; return r; };
+const call = async (h, body) => { const res = resMock(); await h({ method: 'POST', body, headers: {} }, res); return res; };
+
+const { tgHtml, tgPlain, tgMarked } = await imp('tgfmt.js');
+const { default: mini } = await imp('api/mini.js');
+const own = initFor(111);
+store.set('channels/111.json', { data: JSON.stringify({ id: -100123, title: 'Канал', username: 'kanal' }), type: 'application/json' });
+
+const POST = '**С чего начать?**\n\nЯ <эксперт> & автор.\n\n> ❶ **«К обеду нет сил»**\n\nТест за 2 минуты. [Пройти тест →](https://t.me/x_bot?start=a&b=1)\n\n> строка 1\n> строка 2\nКакой пункт про тебя?';
+
+test('разметка: жирный, плашка, ссылка словами, остальное экранируется', () => {
+  const h = tgHtml(POST);
+  assert.ok(h.startsWith('<b>С чего начать?</b>'));
+  assert.ok(h.includes('&lt;эксперт&gt; &amp; автор'));
+  assert.ok(h.includes('<blockquote>❶ <b>«К обеду нет сил»</b></blockquote>'));
+  assert.ok(h.includes('<a href="https://t.me/x_bot?start=a&amp;b=1">Пройти тест →</a>'));
+  assert.ok(h.includes('<blockquote>строка 1\nстрока 2</blockquote>\nКакой'), 'соседние строки с «>» идут одной плашкой');
+  assert.equal(tgHtml('a <b>x</b>'), 'a &lt;b&gt;x&lt;/b&gt;');
+  assert.equal(tgHtml('[x](javascript:alert(1))'), '[x](javascript:alert(1))', 'ссылка только http(s)');
+});
+test('видимый текст: без звёздочек, знаков плашки и адресов', () => {
+  const p = tgPlain(POST);
+  assert.ok(!p.includes('**') && !p.includes('https') && !/^>/m.test(p));
+  assert.ok(p.includes('Пройти тест →'));
+  assert.equal(tgMarked('просто текст, 5 > 3'), false);
+  assert.equal(tgMarked(POST), true);
+});
+test('пост в канал уходит с оформлением, без карточки ссылки', async () => {
+  tgCalls = [];
+  const r = await call(mini, { act: 'text', to: 'channel', text: POST, init: own });
+  assert.equal(r.code, 200);
+  const m = tgCalls.find(c => c.method === 'sendMessage');
+  assert.equal(m.body.parse_mode, 'HTML'); assert.equal(m.body.text, tgHtml(POST)); assert.equal(m.body.link_preview_options.is_disabled, true);
+});
+test('текст без разметки уходит как раньше, простым текстом', async () => {
+  tgCalls = [];
+  await call(mini, { act: 'text', to: 'me', text: 'Просто текст <3', init: own });
+  const m = tgCalls.find(c => c.method === 'sendMessage');
+  assert.equal(m.body.parse_mode, undefined); assert.equal(m.body.text, 'Просто текст <3');
+});
+test('длину считаем по видимому тексту: разметка не съедает лимит 4096', async () => {
+  const body = 'а'.repeat(4000), link = ` [слова](https://example.com/${'x'.repeat(300)})`;
+  assert.equal((await call(mini, { act: 'text', to: 'me', text: body + link, init: own })).code, 200);
+  assert.equal((await call(mini, { act: 'text', to: 'me', text: 'а'.repeat(4097), init: own })).body.error, 'long');
+});
+test('ролик: короткая подпись с оформлением под роликом', async () => {
+  tgCalls = []; store.set('clips/a.mp4', { data: Buffer.alloc(1000, 1), type: 'video/mp4' });
+  const r = await call(mini, { act: 'publish', pathname: 'clips/a.mp4', caption: '**Заголовок**\n\n> плашка', sec: 30, init: own });
+  assert.equal(r.code, 200);
+  const v = tgCalls.find(c => c.method === 'sendVideo');
+  assert.equal(v.body.caption, '<b>Заголовок</b>\n\n<blockquote>плашка</blockquote>'); assert.equal(v.body.parse_mode, 'HTML');
+  assert.ok(!tgCalls.some(c => c.method === 'sendMessage'));
+});
+test('ролик: подпись длиннее 1024 знаков идёт следом отдельным сообщением', async () => {
+  tgCalls = []; store.set('clips/b.mp4', { data: Buffer.alloc(1000, 1), type: 'video/mp4' });
+  const long = '**Заголовок**\n\n' + 'слово '.repeat(250);
+  const r = await call(mini, { act: 'publish', pathname: 'clips/b.mp4', caption: long, sec: 30, init: own });
+  assert.equal(r.code, 200);
+  const v = tgCalls.find(c => c.method === 'sendVideo'), m = tgCalls.find(c => c.method === 'sendMessage');
+  assert.equal(v.body.caption, undefined); assert.equal(m.body.text, tgHtml(long.trim())); assert.equal(m.body.chat_id, -100123);
+  assert.ok(tgCalls.indexOf(v) < tgCalls.indexOf(m), 'сначала ролик, потом текст');
+});
+test('карусель: длинная подпись тоже идёт следом, короткая под альбомом с оформлением', async () => {
+  tgCalls = []; for (const n of [1, 2]) store.set(`clips/s${n}.jpg`, { data: Buffer.alloc(500, 1), type: 'image/jpeg' });
+  await call(mini, { act: 'slides', to: 'channel', paths: ['clips/s1.jpg', 'clips/s2.jpg'], caption: '**Коротко**', init: own });
+  let g = tgCalls.find(c => c.method === 'sendMediaGroup');
+  assert.deepEqual(JSON.parse(g.body.media)[0], { type: 'photo', media: 'attach://s0', caption: '<b>Коротко</b>', parse_mode: 'HTML' });
+  tgCalls = []; for (const n of [1, 2]) store.set(`clips/s${n}.jpg`, { data: Buffer.alloc(500, 1), type: 'image/jpeg' });
+  await call(mini, { act: 'slides', to: 'channel', paths: ['clips/s1.jpg', 'clips/s2.jpg'], caption: 'слово '.repeat(250), init: own });
+  g = tgCalls.find(c => c.method === 'sendMediaGroup');
+  assert.equal(JSON.parse(g.body.media)[0].caption, undefined);
+  assert.ok(tgCalls.some(c => c.method === 'sendMessage'));
+});
+test('state отдаёт цвет канала для предпросмотра', async () => {
+  const r = await call(mini, { act: 'state', init: own });
+  assert.equal(r.body.channel.color, 9); assert.equal(r.body.channel.title, 'Канал');
+});

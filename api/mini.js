@@ -6,10 +6,15 @@
 import { handleUpload } from '@vercel/blob/client';
 import { tg, checkInit, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
 import { pp, groupOf, profilesOf, postState, ppPostPath, NETS } from './_pp.js';
+import { tgHtml, tgPlain, tgMarked } from '../tgfmt.js';
 
 const MB = 1024 * 1024, MAX = 50 * MB, PMAX = 10 * MB; // Telegram: видео от бота до 50 МБ, фото до 10 МБ
 const VIDEO = /^clips\/[\w-]{1,70}\.mp4$/, PHOTO = /^clips\/[\w-]{1,70}\.jpg$/;
 const WEBM = /^clips\/[\w-]{1,70}\.webm$/; // WebM берёт только TikTok, в Telegram и Instagram он не уходит
+// Текст с разметкой Мастерконта (**жирный**, «>» плашка, [слова](ссылка), см. tgfmt.js) уходит как HTML, без разметки простым текстом.
+// Длину Telegram считает по видимому тексту: подпись под файлом до 1024, сообщение до 4096.
+const fmt = t => tgMarked(t) ? { text: tgHtml(t), parse_mode: 'HTML' } : { text: t }, vis = t => tgPlain(t).length;
+const capOf = t => { const f = fmt(t); return f.parse_mode ? { caption: f.text, parse_mode: 'HTML' } : { caption: f.text }; };
 const why = e => {
   const d = String(e.message || '').toLowerCase();
   if (e.name === 'TimeoutError') return 'timeout';
@@ -48,7 +53,9 @@ export default async function handler(req, res) {
   if (b.act === 'log') { console.log('client', user.id, String(b.v || '').slice(0, 12), String(b.at || ''), String(b.ev || '').slice(0, 20), JSON.stringify(b.data || {}).slice(0, 700)); return res.status(200).json({ ok: true }); }
   if (b.act === 'state') {
     const [ch, p, socials] = await Promise.all([readJSON(chanPath(user.id)), readJSON(prefsPath(user.id)), socialsOf(user.id)]);
-    return res.status(200).json({ channel: ch ? { title: ch.title } : null, daily: p ? { on: !!p.daily, niche: p.niche || '' } : null, socials });
+    // цвет канала (его выбирает владелец в оформлении канала): в нём Telegram рисует плашки, в нём и предпросмотр поста
+    let color = null; if (ch) try { color = (await tg('getChat', { chat_id: ch.id }, { timeout: 4000 })).accent_color_id ?? null; } catch {}
+    return res.status(200).json({ channel: ch ? { title: ch.title, color } : null, daily: p ? { on: !!p.daily, niche: p.niche || '' } : null, socials });
   }
   // Ролик или слайды в Instagram, TikTok и Threads. Как и с каналом: сначала отправляем и удаляем файлы, потом отвечаем.
   if (b.act === 'social') {
@@ -109,14 +116,14 @@ async function note(chat, text) {
   try { await tg('sendMessage', { chat_id: chat, text }); } catch (e) { console.error('note', e.message); }
 }
 
-// b.to === 'me': текст приходит в личный чат с ботом, иначе публикуется в подключённый канал. Простым текстом, без разметки.
+// b.to === 'me': текст приходит в личный чат с ботом, иначе публикуется в подключённый канал. С оформлением, если оно есть.
 async function sendText(b, user) {
   const no = (c, error) => ({ c, body: { error } }), text = String(b.text ?? '').trim();
   if (!text) return no(400, 'empty');
-  if (text.length > 4096) return no(400, 'long'); // больше одно сообщение Telegram не берёт
+  if (vis(text) > 4096 || text.length > 12000) return no(400, 'long'); // больше одно сообщение Telegram не берёт
   try {
     const me = b.to === 'me', ch = me ? { id: user.id } : await readJSON(chanPath(user.id)); if (!ch) return no(409, 'channel');
-    const m = await tg('sendMessage', { chat_id: ch.id, text });
+    const m = await tg('sendMessage', { chat_id: ch.id, ...fmt(text), link_preview_options: { is_disabled: true } });
     return { c: 200, body: me ? { ok: true } : { ok: true, link: postLink(ch, m.message_id), title: ch.title } };
   } catch (e) { console.error('text', e.name, e.code, e.message); return no(502, why(e)); }
 }
@@ -126,16 +133,19 @@ async function publish(b, path, caption, user) {
   const no = (c, error, url) => ({ c, body: { error }, url });
   let f;
   try {
-    if (caption.length > 1024) return no(400, 'caption');
+    if (vis(caption) > 4096 || caption.length > 12000) return no(400, 'caption');
     const me = b.to === 'me', ch = me ? { id: user.id } : await readJSON(chanPath(user.id)); if (!ch) return no(409, 'channel');
+    // длинный текст (больше 1024 знаков) не влезает в подпись: ролик без подписи, следом текст отдельным сообщением
+    const long = vis(caption) > 1024;
     f = await readFile(path); if (!f) return no(404, 'file');
     if (f.buf.length > MAX) return no(413, 'big', f.url);
     const fd = new FormData();
     fd.set('chat_id', String(ch.id)); fd.set('video', new Blob([f.buf], { type: 'video/mp4' }), 'reels.mp4');
-    if (caption) fd.set('caption', caption);
+    if (caption && !long) for (const [k, v] of Object.entries(capOf(caption))) fd.set(k, v);
     fd.set('supports_streaming', 'true'); fd.set('width', '1080'); fd.set('height', '1920');
     if (+b.sec > 0) fd.set('duration', String(Math.round(+b.sec)));
     const m = await tg('sendVideo', fd, { form: true, timeout: 55000 });
+    if (long) await tg('sendMessage', { chat_id: ch.id, ...fmt(caption), link_preview_options: { is_disabled: true } });
     if (me) { await note(user.id, b.text); return { c: 200, body: { ok: true }, url: f.url }; }
     return { c: 200, body: { ok: true, link: postLink(ch, m.message_id), title: ch.title }, url: f.url };
   } catch (e) { console.error('publish', e.name, e.code, e.message); return no(502, why(e), f?.url); }
@@ -147,17 +157,19 @@ async function slides(paths, b, user) {
   const got = {}, fail = (c, error) => ({ c, body: { error }, got });
   try {
     const toCh = b.to === 'channel', ch = toCh ? await readJSON(chanPath(user.id)) : { id: user.id }; if (!ch) return fail(409, 'channel');
-    const caption = toCh ? String(b.caption ?? '').trim() : ''; if (caption.length > 1024) return fail(400, 'caption');
+    const caption = toCh ? String(b.caption ?? '').trim() : ''; if (vis(caption) > 4096 || caption.length > 12000) return fail(400, 'caption');
+    const long = vis(caption) > 1024, cap = caption && !long ? capOf(caption) : null; // длинный текст идёт следом отдельным сообщением
     for (const p of paths) { const f = await readFile(p); if (!f) return fail(404, 'file'); got[p] = f; if (f.buf.length > PMAX) return fail(413, 'big'); }
     const fd = new FormData(), img = (p, i) => [new Blob([got[p].buf], { type: 'image/jpeg' }), `slide-${i + 1}.jpg`];
     fd.set('chat_id', String(ch.id));
     let m;
-    if (paths.length === 1) { fd.set('photo', ...img(paths[0], 0)); if (caption) fd.set('caption', caption); m = await tg('sendPhoto', fd, { form: true, timeout: 55000 }); }
+    if (paths.length === 1) { fd.set('photo', ...img(paths[0], 0)); if (cap) for (const [k, v] of Object.entries(cap)) fd.set(k, v); m = await tg('sendPhoto', fd, { form: true, timeout: 55000 }); }
     else {
-      fd.set('media', JSON.stringify(paths.map((_, i) => ({ type: 'photo', media: `attach://s${i}`, ...(i === 0 && caption ? { caption } : {}) }))));
+      fd.set('media', JSON.stringify(paths.map((_, i) => ({ type: 'photo', media: `attach://s${i}`, ...(i === 0 && cap ? cap : {}) }))));
       paths.forEach((p, i) => fd.set(`s${i}`, ...img(p, i)));
       m = await tg('sendMediaGroup', fd, { form: true, timeout: 55000 });
     }
+    if (long) await tg('sendMessage', { chat_id: ch.id, ...fmt(caption), link_preview_options: { is_disabled: true } });
     if (toCh) return { c: 200, body: { ok: true, link: postLink(ch, (Array.isArray(m) ? m[0] : m)?.message_id), title: ch.title }, got };
     await note(user.id, b.text);
     return { c: 200, body: { ok: true }, got };
