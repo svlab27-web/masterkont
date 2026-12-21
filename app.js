@@ -1,7 +1,7 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612201452';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612201452';
-import { listen, record, browserCanListen } from './voice.js?v=2612201452';
-import { NICHES, IDEAS } from './ideas.js?v=2612201452';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612211535';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612211535';
+import { listen, record, browserCanListen } from './voice.js?v=2612211535';
+import { NICHES, IDEAS } from './ideas.js?v=2612211535';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -96,8 +96,13 @@ function makeCaps() {
   const t = r => S.scenes.filter(s => s.role === r && s.text.trim()).map(s => s.text.trim()), hook = t('hook')[0] || '', cta = t('cta')[0] || '', pts = t('body');
   const tags = words(S.tags.replace(/[,;]/g, ' ')).map(w => '#' + w.replace(/^#+/, '')).filter(w => w.length > 1).slice(0, 5).join(' ');
   const j = a => a.filter(Boolean).join('\n\n');
-  S.caps = { ig: j([hook, pts.map(x => '• ' + x).join('\n'), cta, tags]), tt: j([hook, cta, tags]), tg: j([hook, pts.map(x => '• ' + x).join('\n'), cta]) }; save();
+  const full = j([hook, pts.map(x => '• ' + x).join('\n'), cta]);
+  // Threads берёт строго до 500 знаков: если полный текст длиннее, остаются первая фраза и призыв.
+  S.caps = { ig: j([full, tags]), tt: j([hook, cta, tags]), tg: full, th: full.length <= 500 ? full : j([hook, cta]).slice(0, 500) }; save();
 }
+
+// У старых черновиков нет подписи для Threads: добавляем только её, подписи, которые человек уже правил, не трогаем.
+function capsTh() { if (S.caps?.th !== undefined) return; const old = S.caps; makeCaps(); if (old) { Object.assign(S.caps, old, { th: S.caps.th }); save(); } }
 
 /* ---------- материалы ---------- */
 let uid = 0;
@@ -282,12 +287,12 @@ const V = {
     foot(`<button class="btn alt" data-act="${result.talk ? 'go" data-v="talk' : 'showfix'}">На доработку</button><button class="btn" data-act="go" data-v="publish">Утверждаю</button>`);
   },
   publish() {
-    if (!S.caps) makeCaps();
-    const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['tg', 'Telegram', 1024]], can = result && navigator.canShare?.({ files: [result.file] });
+    capsTh();
+    const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['th', 'Threads', 500], ['tg', 'Telegram', 1024]], can = result && navigator.canShare?.({ files: [result.file] });
     app.innerHTML = `<h2>Готовый ролик</h2><p class="mut">${INIT() ? 'Ролик ждёт на главной до следующей сборки. Чтобы он остался насовсем, пришли его себе в чат.' : 'Ролик ждёт на главной до следующей сборки или правки.'}</p><div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
     ${INIT() ? `<button class="btn alt wide" data-act="tome">Прислать ролик мне в чат</button><p class="mut" style="margin-top:8px">Внутри Telegram кнопка «Сохранить» не работает. Ролик придёт в чат с ботом, оттуда его можно сохранить.</p><div id="mebox"></div>` : '<button class="btn alt wide" data-act="dl">Сохранить видео</button>'}
     <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea><button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
-    <div class="note">Публикацию в Instagram и TikTok подключим следующим шагом. Пока ролик для них можно сохранить или отправить через меню телефона.</div>`;
+    ${INIT() ? socSection('video') : '<div class="note">Автопостинг в Instagram, TikTok и Threads работает, когда Мастерконт открыт из бота в Telegram. Здесь ролик можно сохранить или отправить через меню телефона.</div>'}`;
     app.querySelectorAll('[data-cap]').forEach(count); if (INIT() && chan === undefined) checkChan();
     foot(`<button class="btn alt" data-act="go" data-v="carousel">Сделать карусель</button><button class="btn" data-act="go" data-v="home">Готово</button>`);
   },
@@ -300,7 +305,7 @@ const V = {
       ${says(`sc-${i}`, `текст слайда ${i + 1}`, `<textarea data-sc="${i}" aria-label="Текст слайда ${i + 1}">${esc(s.text)}</textarea>`)}<div class="ws" id="ws${i}">${chips(i)}</div>${picChips(i)}</div>`).join('')}
     <button class="btn alt wide" data-act="add">Добавить слайд</button>
     <h2>Стиль</h2>${palRow()}<button class="btn alt wide" style="margin-top:12px" data-act="go" data-v="style">Шрифт, палитра и вид надписей</button>
-    ${INIT() ? '<p class="mut" style="margin-top:12px">В канал карусель уйдёт альбомом. Подпись возьмётся из поля Telegram на шаге «Публикация».</p>' : ''}<div id="mebox"></div>`;
+    ${INIT() ? '<p class="mut" style="margin-top:12px">В канал карусель уйдёт альбомом. Подпись возьмётся из поля Telegram на шаге «Публикация».</p>' : ''}<div id="mebox"></div>${INIT() ? socSection('slides') : ''}`;
     drawSlides(); paintThumbs(); bindFiles(6, 'В карусели', () => restyle());
     if (INIT()) { carFoot(); if (chan === undefined) checkChan(); } else foot(`<button class="btn" data-act="slides">Сохранить слайды</button>`);
   },
@@ -361,7 +366,7 @@ V.pub = () => {
   <h2>Что опубликовать</h2>${can ? `${result ? `<button class="go" data-act="go" data-v="publish"><i>▶</i><div><b>Готовый ролик</b><span>${Math.round(result.sec)} сек, подписи для соцсетей</span></div></button>` : `<button class="go" data-act="go" data-v="edit"><i>▶</i><div><b>Ролик</b><span>Ещё не собран: открою монтаж</span></div></button>`}
   <button class="go" data-act="go" data-v="carousel"><i>${SLIDES}</i><div><b>Карусель</b><span>Из текста черновика</span></div></button>` : '<div class="note">Пока нечего публиковать. Сделай рилс, карусель или текст поста, и они появятся здесь.</div>'}
   ${AI ? `<button class="go" data-act="go" data-v="post"><i>${LINES}</i><div><b>Текст поста</b><span>Напишу пост и отправлю в канал</span></div></button>` : ''}
-  <div class="note">Instagram, TikTok и Threads подключим следующим этапом. Пока ролик можно сохранить или отправить через меню телефона, подписи для них готовы на шаге «Публикация».</div>`;
+  <div class="note">Instagram, TikTok и Threads: кнопка «Опубликовать в соцсети» внизу шагов «Публикация» и «Карусель». Подписи для них готовы на шаге «Публикация».</div>`;
   if (INIT() && chan === undefined) checkChan();
 };
 const chanNote = () => !INIT() ? '<div class="note">Публикация в канал работает, когда Мастерконт открыт из бота в Telegram.</div>'
@@ -466,6 +471,7 @@ const repub = err => { const b = $('#tgpub'); if (b && screen === 'publish') b.i
 async function checkChan() {
   let d; try { d = await mini({ act: 'state' }); } catch { d = { error: 'net' }; }
   chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (!d.error) daily = d.daily || { on: false, niche: '' }; if (screen === 'carousel') carFoot(); if (screen === 'post') postFoot();
+  soc = d.error ? (d.error === 'net' ? { error: 'net' } : null) : d.socials ?? null; resoc();
   const dl = $('#dly'); if (dl && daily) { dl.disabled = false; dl.checked = daily.on; }
   if (d.error === 'net') return repub(POST_ERR.net); repub(d.error === 'auth' ? POST_ERR.auth : '');
 }
@@ -489,9 +495,89 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612201452');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612211535');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
+}
+
+/* ---------- автопостинг в Instagram, TikTok и Threads через Postproxy ---------- */
+// soc: undefined ещё не спрашивали, null не подключён, {nets: {instagram: '@имя'}} подключён, {error} сервер или Postproxy не ответил.
+// Один пост Postproxy несёт одну подпись, поэтому уходят два: Instagram и TikTok с подписью Instagram, Threads со своей (до 500 знаков).
+let soc, socAsk = false;
+const socRuns = {}; // по видам ('video', 'slides'): отправленные посты и их состояние на площадках
+const NETS = [['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['threads', 'Threads']], NET = Object.fromEntries(NETS);
+const SOC_ERR = {
+  ...POST_ERR, social: 'Автопостинг не подключён.', nets: 'Отметь хотя бы одну соцсеть.',
+  caption: 'Подпись для Instagram и TikTok длиннее 2200 знаков. Сократи её на шаге «Публикация».', thcap: 'Подпись для Threads длиннее 500 знаков. Сократи её на шаге «Публикация».',
+  webm: 'Ролик записан в WebM, его берёт только TikTok. Сними галочки Instagram и Threads.', short: 'Ролик короче 3 секунд, соцсети такой не берут.',
+  big: 'Файл слишком большой: нужно до 50 МБ.', file: 'Файл не дошёл до сервера. Попробуй ещё раз.', store: 'Хранилище не ответило. Попробуй ещё раз.',
+  ppkey: 'Postproxy не принял ключ. Проверь POSTPROXY_KEY в настройках Vercel.', reject: 'Postproxy не принял пост.',
+  timeout: 'Postproxy долго не отвечал. Прежде чем отправлять снова, проверь в Postproxy, не вышел ли пост.', pp: 'Postproxy не ответил. Попробуй чуть позже.',
+};
+const ST = { published: 'опубликовано', failed: 'не опубликовано', failed_waiting_for_retry: 'ошибка, Postproxy пробует ещё раз' };
+const socSection = kind => {
+  queueMicrotask(() => { if (soc === undefined && chan !== undefined && !socAsk) { socAsk = true; checkChan().finally(() => { socAsk = false; }); } });
+  return `<h2>Instagram, TikTok и Threads</h2><div id="socbox">${socBox(kind)}</div><div id="socst">${socStatus(kind)}</div>`;
+};
+const resoc = () => { const k = screen === 'carousel' ? 'slides' : 'video', b = $('#socbox'); if (b) b.innerHTML = socBox(k); const s = $('#socst'); if (s) s.innerHTML = socStatus(k); };
+function socBox(kind) {
+  if (soc === undefined) return '<p class="mut">Проверяю, подключены ли соцсети…</p>';
+  if (!soc) return '<div class="note">Автопостинг пока не подключён. Ролик можно отправить через меню телефона, подписи готовы выше.</div>';
+  if (soc.error) return `<div class="note warn">${soc.error === 'ppkey' ? SOC_ERR.ppkey : soc.error === 'net' ? POST_ERR.net : 'Postproxy не ответил, не знаю, какие соцсети подключены.'}</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
+  const on = NETS.filter(([k]) => soc.nets?.[k]);
+  if (!on.length) return '<div class="note">В Postproxy не подключено ни одной соцсети. Подключи Instagram, TikTok или Threads в своей группе Postproxy и нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>';
+  const video = kind === 'video', webm = video && result && !result.mp4;
+  if (video && !result) return '<div class="note">Сначала собери ролик.</div>';
+  const no = k => webm && k !== 'tiktok' ? 'не берёт WebM' : '';
+  return `${on.map(([k, n]) => `<label class="tg"><span>${n} ${esc(soc.nets[k])}${no(k) ? ` · <span class="mut">${no(k)}</span>` : ''}</span><input type="checkbox" data-net="${k}" ${no(k) ? 'disabled' : 'checked'}></label>`).join('')}
+    ${video && result.blob.size > 50 * MB ? bigNote() : `<button class="btn wide" data-act="social" data-v="${kind}">Опубликовать в соцсети</button>`}
+    <p class="mut" style="margin-top:8px">Подписи берутся с шага «Публикация»: для Instagram и TikTok из поля Instagram, для Threads из поля Threads. Если отмечен Threads, он уходит отдельным постом: всего 2 поста из лимита Postproxy.</p>${webm ? '<div class="note warn">Этот браузер записал ролик в WebM: Instagram и Threads его не берут, TikTok берёт.</div>' : ''}`;
+}
+function socStatus(kind) {
+  const r = socRuns[kind]; if (!r) return '';
+  if (r.busy) return `<div class="prog"><i style="width:${r.pct || 0}%"></i></div><p>${r.busy}</p><p class="mut">Не закрывай Мастерконт, пока файл не уйдёт.</p>`;
+  if (r.err) return `<p class="note warn">${esc(r.err)}</p>`;
+  const rows = [];
+  for (const p of r.posts) for (const k of p.nets) {
+    const s = r.st[p.id]?.find(x => x.platform === k), st = s ? ST[s.status] || 'отправлено, ждём площадку' : 'отправлено, ждём площадку';
+    rows.push(`<p><b>${NET[k]}</b>: ${st}${s?.error ? `. ${esc(s.error)}` : ''}</p>${s?.link ? `<button class="btn alt wide" data-act="openext" data-v="${esc(s.link)}">Открыть в ${NET[k]}</button>` : ''}`);
+  }
+  for (const f of r.failed || []) rows.push(`<p><b>${f.nets.map(k => NET[k]).join(', ')}</b>: не отправлено. ${esc(SOC_ERR[f.error] || '')} ${esc(f.detail || '')}</p>`);
+  return `<div class="note">${rows.join('')}${r.polling ? '<p class="mut">Проверяю, что ответили площадки…</p>' : ''}</div>`;
+}
+async function social(kind) {
+  if (busy || !soc?.nets) return;
+  const nets = [...app.querySelectorAll('#socbox [data-net]:checked')].map(i => i.dataset.net); if (!nets.length) return toast(SOC_ERR.nets);
+  capsTh();
+  const cap = (S.caps.ig || '').trim(), th = (S.caps.th || '').trim();
+  if (nets.some(n => n !== 'threads') && cap.length > 2200) return toast(SOC_ERR.caption);
+  if (nets.includes('threads') && th.length > 500) return toast(SOC_ERR.thcap);
+  if (!(await sure(`Опубликовать ${kind === 'video' ? 'ролик' : 'карусель'} в ${nets.map(n => NET[n]).join(', ')}?`))) return;
+  const r = socRuns[kind] = { busy: 'Загружаю…', pct: 0, posts: [], st: {} }, draw = () => { if ($('#socst')) $('#socst').innerHTML = socStatus(kind); };
+  const bar = p => { r.pct = p; const i = $('#socst .prog i'); if (i) i.style.width = p + '%'; };
+  busy = true; draw(); let d;
+  try {
+    let body;
+    if (kind === 'video') {
+      const res = result, ext = res.mp4 ? 'mp4' : 'webm';
+      const up = await upTo(`clips/reels.${ext}`, res.file, `video/${ext}`, bar);
+      body = { pathname: up.pathname, sec: res.sec };
+    } else body = { paths: await upSlides(bar) };
+    r.busy = 'Отправляю в Postproxy…'; draw();
+    d = await mini({ act: 'social', nets, caption: cap, thcap: th, ...body });
+  } catch (e) { d = { error: e.why || 'upload' }; }
+  busy = false; delete r.busy;
+  if (d.error) { r.err = `${SOC_ERR[d.error] || 'Не получилось отправить. Попробуй ещё раз.'}${d.detail ? ` ${d.detail}` : ''}`; return draw(); }
+  r.posts = d.posts || []; r.failed = d.failed || []; r.polling = true; draw(); toast('Отправлено, жду ответа площадок');
+  for (let i = 0; i < 20 && r.polling; i++) {
+    await new Promise(ok => setTimeout(ok, i < 5 ? 4000 : 10000));
+    let s; try { s = await mini({ act: 'socialstate', ids: r.posts.map(p => p.id) }); } catch { continue; }
+    if (s.error) continue;
+    for (const p of s.posts || []) r.st[p.id] = p.platforms;
+    r.polling = !r.posts.every(p => p.nets.every(k => ['published', 'failed'].includes(r.st[p.id]?.find(x => x.platform === k)?.status)));
+    draw();
+  }
+  r.polling = false; draw(); // дальше результат пришлёт бот
 }
 
 /* ---------- ролик и слайды «мне в чат»: внутри Telegram скачивание не работает ---------- */
@@ -515,12 +601,12 @@ async function tome() {
   busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Ролик'); toast('Ролик в чате с ботом');
 }
 // Слайды карусели (до 10, столько берёт альбом Telegram) уходят в хранилище, возвращаются их пути.
-async function upSlides() {
+async function upSlides(bar = meBar) {
   const cs = [...app.querySelectorAll('.slides canvas')].slice(0, 10), paths = [];
   const fs = await Promise.all(cs.map(c => new Promise(r => c.toBlob(r, 'image/jpeg', 0.92))));
   for (const [i, f] of fs.entries()) {
     $('#mp') && ($('#mp').textContent = `Загружаю слайд ${i + 1} из ${fs.length}…`);
-    paths.push((await upTo(`clips/slide-${i + 1}.jpg`, f, 'image/jpeg', p => meBar(((i + p / 100) / fs.length) * 100))).pathname);
+    paths.push((await upTo(`clips/slide-${i + 1}.jpg`, f, 'image/jpeg', p => bar(((i + p / 100) / fs.length) * 100))).pathname);
   }
   return paths;
 }
@@ -766,7 +852,7 @@ const A = {
   render, cancel: () => player.stop(), showfix() { $('#fix').hidden = false; $('#fix').scrollIntoView({ behavior: 'smooth' }); }, fix(v) { tab = v; go('edit'); },
   async share() { try { await navigator.share({ files: [result.file] }); } catch (e) { if (e.name !== 'AbortError') toast('Телефон не дал отправить. Нажми «Сохранить видео».'); } },
   dl: () => dl(result.blob, result.file.name),
-  post, tome, lighter, slidesme, slideschan, openlink() { if (lastLink) try { TG().openTelegramLink(lastLink); } catch { open(lastLink, '_blank'); } }, closeapp() { try { TG().close(); } catch {} }, chan() { chan = undefined; repub(); checkChan(); },
+  post, tome, lighter, slidesme, slideschan, social, openext(v) { if (!v) return; try { TG().openLink(v); } catch { open(v, "_blank"); } }, openlink() { if (lastLink) try { TG().openTelegramLink(lastLink); } catch { open(lastLink, '_blank'); } }, closeapp() { try { TG().close(); } catch {} }, chan() { chan = undefined; soc = undefined; repub(); resoc(); checkChan(); },
   openpost() { const l = result?.posted?.link; if (!l) return; try { TG().openTelegramLink(l); } catch { open(l, '_blank'); } },
   async copy(v) { try { await navigator.clipboard.writeText(S.caps[v]); toast('Подпись скопирована'); } catch { const t = app.querySelector(`[data-cap="${v}"]`); t.focus(); t.select(); toast('Подпись выделена. Теперь скопируй её обычным способом.'); } },
   async slides() {
@@ -781,7 +867,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612201452'), TP = () => import('./talkplay.js?v=2612201452');
+const TK = () => import('./talk.js?v=2612211535'), TP = () => import('./talkplay.js?v=2612211535');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {

@@ -1,1 +1,1 @@
-{ "name": "masterkont", "private": true, "type": "module", "dependencies": { "@vercel/blob": "3.0.0" } }
+{"name":"masterkont","private":true,"type":"module","dependencies":{"@vercel/blob":"3.0.0"},"scripts":{"test":"node --test --test-concurrency=1 tests/*.test.mjs"}}

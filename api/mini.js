@@ -2,11 +2,14 @@
 // а ещё ролик и слайды карусели «мне в чат»: внутри Telegram кнопки «Сохранить» не работают, из чата файл сохраняется.
 // Текст поста в канал или себе, утренние идеи на сегодня (включить, выключить, о чём блог).
 // Каждый запрос несёт данные запуска из Telegram (init): так сервер знает, что приложение открыл владелец из своего бота.
+// Ещё здесь автопостинг в Instagram, TikTok и Threads через Postproxy (act 'social' и 'socialstate', см. _pp.js).
 import { handleUpload } from '@vercel/blob/client';
 import { tg, checkInit, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
+import { pp, groupOf, profilesOf, postState, ppPostPath, NETS } from './_pp.js';
 
 const MB = 1024 * 1024, MAX = 50 * MB, PMAX = 10 * MB; // Telegram: видео от бота до 50 МБ, фото до 10 МБ
 const VIDEO = /^clips\/[\w-]{1,70}\.mp4$/, PHOTO = /^clips\/[\w-]{1,70}\.jpg$/;
+const WEBM = /^clips\/[\w-]{1,70}\.webm$/; // WebM берёт только TikTok, в Telegram и Instagram он не уходит
 const why = e => {
   const d = String(e.message || '').toLowerCase();
   if (e.name === 'TimeoutError') return 'timeout';
@@ -32,9 +35,9 @@ export default async function handler(req, res) {
         body: b, request: req,
         onBeforeGenerateToken: async (pathname, init) => {
           if (!checkInit(init)) throw new Error('auth');
-          const photo = PHOTO.test(pathname); if (!photo && !VIDEO.test(pathname)) throw new Error('path');
+          const photo = PHOTO.test(pathname), webm = WEBM.test(pathname); if (!photo && !webm && !VIDEO.test(pathname)) throw new Error('path');
           // не отправленный файл удалится сам через сутки
-          return { allowedContentTypes: [photo ? 'image/jpeg' : 'video/mp4'], maximumSizeInBytes: photo ? PMAX : MAX, addRandomSuffix: true, ttlDays: 1 };
+          return { allowedContentTypes: [photo ? 'image/jpeg' : webm ? 'video/webm' : 'video/mp4'], maximumSizeInBytes: photo ? PMAX : MAX, addRandomSuffix: true, ttlDays: 1 };
         },
       }));
     } catch (e) { return no(e.message === 'auth' ? 401 : 400, e.message === 'auth' ? 'auth' : 'upload'); }
@@ -44,8 +47,27 @@ export default async function handler(req, res) {
   // Журнал загрузки с телефона (отладка 20.12): только шаг, тип и размер файлов, без имён и содержимого.
   if (b.act === 'log') { console.log('client', user.id, String(b.v || '').slice(0, 12), String(b.at || ''), String(b.ev || '').slice(0, 20), JSON.stringify(b.data || {}).slice(0, 700)); return res.status(200).json({ ok: true }); }
   if (b.act === 'state') {
-    const [ch, p] = await Promise.all([readJSON(chanPath(user.id)), readJSON(prefsPath(user.id))]);
-    return res.status(200).json({ channel: ch ? { title: ch.title } : null, daily: p ? { on: !!p.daily, niche: p.niche || '' } : null });
+    const [ch, p, socials] = await Promise.all([readJSON(chanPath(user.id)), readJSON(prefsPath(user.id)), socialsOf(user.id)]);
+    return res.status(200).json({ channel: ch ? { title: ch.title } : null, daily: p ? { on: !!p.daily, niche: p.niche || '' } : null, socials });
+  }
+  // Ролик или слайды в Instagram, TikTok и Threads. Как и с каналом: сначала отправляем и удаляем файлы, потом отвечаем.
+  if (b.act === 'social') {
+    const paths = b.pathname ? [String(b.pathname)] : Array.isArray(b.paths) ? b.paths.map(String) : [];
+    const video = paths.length === 1 && (VIDEO.test(paths[0]) || WEBM.test(paths[0]));
+    if (!paths.length || paths.length > 10 || !(video || paths.every(p => PHOTO.test(p)))) return no(400, 'path');
+    const out = await social(b, paths, video, user);
+    await Promise.all(paths.map(p => remove(out.got[p]?.url || p)));
+    return res.status(out.c).json(out.body);
+  }
+  // Что с отправленными постами: опубликовано, ошибка или ещё ждём площадку. Только свои посты.
+  if (b.act === 'socialstate') {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String).slice(0, 4) : [];
+    if (!ids.length) return no(400, 'ids');
+    try {
+      const mine = await Promise.all(ids.map(async id => String((await readJSON(ppPostPath(id)))?.uid) === String(user.id)));
+      if (mine.includes(false)) return no(404, 'post');
+      return res.status(200).json({ posts: await Promise.all(ids.map(async id => ({ id, platforms: await postState(id) }))) });
+    } catch (e) { console.error('socialstate', e.name, e.code, e.message); return no(502, 'pp'); }
   }
   // Идеи на сегодня: включить или выключить утреннее сообщение с идеями и запомнить, о чём блог.
   if (b.act === 'daily') {
@@ -140,4 +162,54 @@ async function slides(paths, b, user) {
     await note(user.id, b.text);
     return { c: 200, body: { ok: true }, got };
   } catch (e) { console.error('slides', e.name, e.code, e.message); return fail(502, why(e)); }
+}
+
+// Подключён ли автопостинг и какие соцсети в группе: null — не подключён, {nets: {instagram: '@имя'}} или {error}.
+async function socialsOf(uid) {
+  const group = await groupOf(uid); if (!group) return null;
+  try { return { nets: await profilesOf(group) }; } catch (e) { console.error('socials', e.name, e.code, e.message); return { error: e.code === 401 ? 'ppkey' : 'pp' }; }
+}
+
+// У поста Postproxy одна подпись на все площадки, а Threads берёт до 500 знаков. Поэтому два поста:
+// Instagram и TikTok с полной подписью (b.caption) и Threads отдельно с короткой (b.thcap). Каждый считается за один пост тарифа.
+async function social(b, paths, video, user) {
+  const got = {}, fail = (c, error, detail) => ({ c, body: { error, ...(detail ? { detail } : {}) }, got });
+  const group = await groupOf(user.id); if (!group) return fail(409, 'social');
+  const nets = [...new Set(Array.isArray(b.nets) ? b.nets.map(String) : [])].filter(n => NETS.includes(n)); if (!nets.length) return fail(400, 'nets');
+  const caption = String(b.caption ?? '').trim(), thcap = String(b.thcap ?? '').trim();
+  if (caption.length > 2200) return fail(400, 'caption');
+  if (nets.includes('threads') && thcap.length > 500) return fail(400, 'thcap');
+  const webm = video && WEBM.test(paths[0]); if (webm && nets.some(n => n !== 'tiktok')) return fail(400, 'webm');
+  if (video && +b.sec > 0 && +b.sec < 3) return fail(400, 'short');
+  try {
+    for (const p of paths) { const f = await readFile(p); if (!f) return fail(404, 'file'); got[p] = f; if (f.buf.length > (video ? MAX : PMAX)) return fail(413, 'big'); }
+  } catch (e) { console.error('social read', e.name, e.message); return fail(502, 'store'); }
+  const type = video ? (webm ? 'video/webm' : 'video/mp4') : 'image/jpeg';
+  const form = (list, body) => {
+    const fd = new FormData();
+    fd.append('post[body]', body); fd.append('profile_group_id', group);
+    list.forEach(n => fd.append('profiles[]', n));
+    paths.forEach((p, i) => fd.append('media[]', new Blob([got[p].buf], { type }), video ? `reels.${webm ? 'webm' : 'mp4'}` : `slide-${i + 1}.jpg`));
+    if (list.includes('instagram')) fd.append('platforms[instagram][format]', video ? 'reel' : 'post');
+    if (list.includes('tiktok')) {
+      fd.append('platforms[tiktok][format]', video ? 'video' : 'image');
+      fd.append('platforms[tiktok][privacy_status]', 'PUBLIC_TO_EVERYONE');
+      fd.append('platforms[tiktok][disable_comment]', 'false'); // у TikTok в Postproxy комментарии по умолчанию выключены
+    }
+    return fd;
+  };
+  const main = nets.filter(n => n !== 'threads'), posts = [...(main.length ? [{ nets: main, body: caption }] : []), ...(nets.includes('threads') ? [{ nets: ['threads'], body: thcap }] : [])];
+  const rs = await Promise.allSettled(posts.map(x => pp('POST', '/api/posts', form(x.nets, x.body), { timeout: 50000 })));
+  const ok = [], failed = [];
+  for (const [i, r] of rs.entries()) {
+    if (r.status === 'fulfilled' && r.value?.id) {
+      ok.push({ id: String(r.value.id), nets: posts[i].nets });
+      try { await writeJSON(ppPostPath(r.value.id), { uid: user.id, nets: posts[i].nets, at: new Date().toISOString() }, 7); } catch (e) { console.error('social save', e.message); }
+    } else {
+      const e = r.reason || {}; console.error('social', posts[i].nets.join('+'), e.name, e.code, e.message);
+      failed.push({ nets: posts[i].nets, error: e.name === 'TimeoutError' ? 'timeout' : e.code === 401 ? 'ppkey' : e.code === 422 || e.code === 400 ? 'reject' : 'pp', detail: String(e.message || '').slice(0, 300) });
+    }
+  }
+  if (!ok.length) return fail(502, failed[0]?.error || 'pp', failed[0]?.detail);
+  return { c: 200, body: { ok: true, posts: ok, failed }, got };
 }
