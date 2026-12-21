@@ -49,3 +49,9 @@ test('сверка фактов: обрезанный ответ дочитыв�
   assert.deepEqual(loose('{"check":[{"i":2,"ok":true,"pmid":"1"},{"i":5,"ok":false,"pm').check, [{ i: 2, ok: true, pmid: '1' }]);
   assert.throws(() => loose('мусор'));
 });
+test('«берегите себя» остаётся, если это любимые слова автора', async () => {
+  const save = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Сон', hook: 'Прогулка', post: 'Строка один.\n\nБерите на заметку и берегите себя.', cta: 'Гуляете?' }] }) } }] }));
+  const [x] = await askAI({ mode: 'post', topic: 'сон', style: { address: 'вы', words: 'берите на заметку, берегите себя' } }); globalThis.fetch = save;
+  assert.ok(x.post.endsWith('берегите себя.'), x.post);
+});
