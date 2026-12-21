@@ -44,3 +44,8 @@ test('второй проход редактора: правка применя�
   replies[1] = { hook: '', post: '' }; n = 0; [x] = await askAI({ mode: 'post', topic: 'сок' }); globalThis.fetch = save;
   assert.equal(x.hook, 'Сок добавляет токсины'); assert.ok(x.post.includes('Проверено'));
 });
+test('сверка фактов: обрезанный ответ дочитывается, без сверки проверяются только утверждения', async () => {
+  const { loose } = await imp('api/_ai.js');
+  assert.deepEqual(loose('{"check":[{"i":2,"ok":true,"pmid":"1"},{"i":5,"ok":false,"pm').check, [{ i: 2, ok: true, pmid: '1' }]);
+  assert.throws(() => loose('мусор'));
+});
