@@ -21,3 +21,10 @@ test('номера исследований из текста убраны, вт
 test('задание: рассуждение, строки, без номеров исследований и клише', () => {
   for (const w of ['пост-рассуждение', 'строками', 'номера исследований', 'давайте разберёмся', 'А вот…', 'без призыва и без вопроса']) assert.ok(PROMPT.includes(w), w);
 });
+test('«берегите себя» в конце убирается, запрет на «вместо таблетки» в задании', async () => {
+  const save = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Сон', hook: 'Прогулка', post: 'Строка один.\n\nБерите на заметку и берегите себя.', cta: 'Гуляешь?' }] }) } }] }));
+  const [x] = await askAI({ mode: 'post', topic: 'сон' }); globalThis.fetch = save;
+  assert.ok(x.post.endsWith('Берите на заметку.'), x.post);
+  assert.ok(PROMPT.includes('вместо таблетки'));
+});
