@@ -124,3 +124,16 @@ test('пост с обложкой: длинный текст следом от�
   assert.equal(ph.body.caption, undefined); assert.ok(m && tgCalls.indexOf(ph) < tgCalls.indexOf(m));
   assert.equal((await call(mini, { act: 'text', to: 'channel', text: 'x', photo: '../secret.json', init: own })).body.error, 'path');
 });
+test('жирный через перенос строки, с пробелами у звёздочек; звёздочки без пары не видны', () => {
+  const src = '> ❶ **Почему прогулка перед сном, ТО, ЧТО ДОКТОР ПРОПИСАЛ!\n\nТекст.\n\n** Мягко снизит кортизол,\n  поможет настроить часы.**\n\n> ❷ **«А что насчёт музыки?»**';
+  const h = tgHtml(src);
+  assert.ok(h.includes('<blockquote>❶ Почему прогулка'), 'незакрытые звёздочки в плашке убраны');
+  assert.ok(h.includes('<b>Мягко снизит кортизол,\n  поможет настроить часы.</b>'), h);
+  assert.ok(h.includes('<blockquote>❷ <b>«А что насчёт музыки?»</b></blockquote>'));
+  assert.ok(!h.includes('**') && !tgPlain(src).includes('**'));
+  assert.equal(tgHtml('2 * 3 = 6'), '2 * 3 = 6');
+});
+test('незакрытые звёздочки в одном абзаце не делают жирным соседний', () => {
+  assert.equal(tgHtml('**начало без конца\n\nобычный **жирный** текст'), 'начало без конца\n\nобычный <b>жирный</b> текст');
+  assert.equal(tgMarked('** только звёздочки'), true);
+});
