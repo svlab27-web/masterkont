@@ -1,8 +1,9 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612212227';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612212227';
-import { listen, record, browserCanListen } from './voice.js?v=2612212227';
-import { NICHES, IDEAS } from './ideas.js?v=2612212227';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612212227';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612212242';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612212242';
+import { listen, record, browserCanListen } from './voice.js?v=2612212242';
+import { NICHES, IDEAS } from './ideas.js?v=2612212242';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612212242';
+import { edAttach } from './postedit.js?v=2612212242';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -330,12 +331,13 @@ V.scenario = () => {
   ${x.cta ? `<div class="sc shot"><div class="h"><span>В конце</span></div><p><b>Надпись:</b> ${esc(x.cta)}</p></div>` : ''}${srcOf(x)}` : ''}`;
   foot(x ? '<button class="btn" data-act="scenTake">Собрать рилс по сценарию</button>' : '');
 };
-const postFoot = () => foot(S.postX && INIT() && chan ? '<button class="btn alt" data-act="postMe">Мне в чат</button><button class="btn" data-act="postChan">В канал</button>' : S.postX && INIT() ? '<button class="btn" data-act="postMe">Прислать мне в чат</button>' : '');
+const postFoot = () => foot((S.postText || '').trim() && INIT() && chan ? '<button class="btn alt" data-act="postMe">Мне в чат</button><button class="btn" data-act="postChan">В канал</button>' : (S.postText || '').trim() && INIT() ? '<button class="btn" data-act="postMe">Прислать мне в чат</button>' : '');
 // Цвет плашек в предпросмотре: цвет канала (accent_color_id из Telegram). 0–6 основные цвета, дальше те же цвета с узором.
 const ACCENT = ['#CC5049', '#D67722', '#955CDB', '#40A920', '#309EBA', '#368AD1', '#C7508B'];
 const accent = () => { const c = chan?.color; return Number.isInteger(c) ? ACCENT[c % 7] : '#368AD1'; };
-const pview = () => { const e = $('#pview'); if (!e) return; e.style.setProperty('--acc', accent()); e.innerHTML = tgHtml(S.postText || '').replace(/<\/blockquote>\n/g, '</blockquote>') || /* плашка сама занимает строку: перенос сразу после неё в Telegram пустой строкой не выглядит */ '<span class="mut">Здесь появится пост.</span>'; };
-const FMT_HELP = '<p class="mut fmth">Выдели слова и нажми кнопку. <b>Жирный</b>: слова между **звёздочками**. <b>Плашка</b>: строка, которая начинается со знака &gt;, в Telegram она будет в цвете канала. <b>Ссылка</b>: [слова](адрес), читатель увидит только слова.</p>';
+const pacc = () => $('#ped')?.style.setProperty('--acc', accent());
+let ED = null; // редактор поста (postedit.js)
+const PH = 'Нажми «Написать пост» выше или вставь сюда свой текст.';
 const plen = () => { const e = $('#plen'), n = tgPlain(S.postText || '').length; if (e) { e.textContent = n > 4096 ? `Лишних знаков: ${n - 4096}. Telegram берёт до 4096.` : `${n} из 4096 знаков`; e.className = n > 4096 ? 'mut bad' : 'mut'; } };
 V.post = () => {
   const x = S.postX;
@@ -343,13 +345,20 @@ V.post = () => {
   <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: детокс соками, что на самом деле" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
   <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>
-  ${x ? `<h2>Пост</h2><div class="fmtbar"><button class="btn alt" data-act="fmtBold"><b>Ж</b> Жирный</button><button class="btn alt" data-act="fmtQuote">❝ Плашка</button><button class="btn alt" data-act="fmtLink">🔗 Ссылка</button></div>
-  <textarea data-in="postText" id="ptext" rows="16" aria-label="Текст поста">${esc(S.postText || '')}</textarea><p class="mut" id="plen"></p>${FMT_HELP}
-  <h2>Так пост будет выглядеть в канале</h2><div class="tgview">${COVER ? `<img class="tgcover" src="${COVER}" alt="Обложка поста">` : ''}<div id="pview" class="tgmsg"></div></div>
-  ${COVER ? '<button class="btn alt wide" data-act="coverOff">Убрать обложку</button>' : AI ? '<button class="btn alt wide" data-act="drawFrom" data-v="post">Нарисовать обложку</button>' : ''}${chan ? '' : '<p class="mut">Цвет плашек возьмётся из оформления твоего канала. Пока канал не подключён, показываю синим.</p>'}${srcOf(x)}
-  <button class="btn alt wide" data-act="postCopy">Скопировать пост</button><div id="mebox"></div>` : ''}
+  <h2>${x ? 'Пост' : 'Свой пост'}</h2><p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку. «Плашка» красит строку, где стоит курсор, нажмёшь ещё раз, и плашка снимется.</p>
+  <div class="fmtbar" id="fbar"><button type="button" class="btn alt" data-fmt="bold" aria-pressed="false"><b>Ж</b> Жирный</button><button type="button" class="btn alt" data-fmt="quote" aria-pressed="false">❝ Плашка</button><button type="button" class="btn alt" data-fmt="link" aria-pressed="false">🔗 Ссылка</button></div>
+  <div id="lnk" class="lnk" hidden></div>
+  <div class="tgview">${COVER ? `<img class="tgcover" src="${COVER}" alt="Обложка поста">` : ''}<div id="ped" class="tgmsg ped" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Текст поста" spellcheck="true" data-ph="${PH}"></div></div><p class="mut" id="plen"></p>
+  ${AI ? `<button class="btn alt wide" data-act="postTidy">✨ Оформить с ИИ</button><p class="mut fmth">ИИ расставит жирный, плашки с номерами и абзацы в твоём тексте. Слова он не переписывает.</p>${S.postPrev ? '<button class="btn alt wide" data-act="postUndo">Вернуть как было</button>' : ''}<div id="aiTidy"></div>` : ''}
+  ${COVER ? '<button class="btn alt wide" data-act="coverOff">Убрать обложку</button>' : AI ? '<button class="btn alt wide" data-act="drawFrom" data-v="post">Нарисовать обложку</button>' : ''}${chan ? '' : '<p class="mut">Цвет плашек возьмётся из оформления твоего канала. Пока канал не подключён, показываю синим.</p>'}${x ? srcOf(x) : ''}
+  <button class="btn alt wide" data-act="postCopy">Скопировать пост</button><div id="mebox"></div>
   ${AI ? `<button class="go" data-act="go" data-v="tone" style="margin-top:18px"><i>Аа</i><div><b>Мой языковой стиль</b><span>${S.toneOn ? 'Как я пишу тексты за тебя' : 'Научи меня писать так, как пишешь ты'}</span></div></button>` : ''}`;
-  plen(); pview(); postFoot(); if (INIT() && chan === undefined) checkChan();
+  document.documentElement.style.setProperty('--hh', ($('header')?.offsetHeight || 56) + 'px');
+  const ped = $('#ped'); ED?.detach(); pacc();
+  const blank = () => ped.classList.toggle('blank', !(S.postText || '').trim());
+  ED = edAttach(ped, { bar: $('#fbar'), panel: $('#lnk'), onChange: md => { const had = !!(S.postText || '').trim(); S.postText = md; save(); plen(); blank(); if (had !== !!md.trim()) postFoot(); } });
+  ED.set(S.postText || ''); blank();
+  plen(); postFoot(); if (INIT() && chan === undefined) checkChan();
 };
 /* ---------- картинка по описанию (Cloudflare Workers AI, бесплатный дневной запас) ---------- */
 // DRW.img: последняя картинка (data URL) живёт только в памяти; from: откуда пришли (главный экран или «Фото и видео»).
@@ -368,11 +377,6 @@ V.draw = () => {
   <button class="btn ${DRW.img ? 'alt ' : ''}wide" data-act="draw">Нарисовать</button><div id="aiBox"></div><p class="mut" id="dleft">${DRW.left === null ? '' : `Сегодня осталось картинок: ${DRW.left}`}</p><div id="drw">${drawRes()}</div>`;
 };
 const dataBlob = u => fetch(u).then(r => r.blob());
-// Кнопки оформления: оборачивают выделенное в разметку и ставят курсор туда, где удобно продолжить.
-function fmtEdit(fn) {
-  const t = $('#ptext'); if (!t) return; const a = t.selectionStart, b = t.selectionEnd, v = t.value, r = fn(v.slice(0, a), v.slice(a, b), v.slice(b));
-  t.value = r.text; S.postText = r.text; save(); plen(); pview(); t.focus(); t.setSelectionRange(r.from, r.to);
-}
 const palRow = () => `<div class="chips">${Object.entries(PALETTES).map(([k, p]) => `<button class="sw ${S.pal === k ? 'on' : ''}" style="background:linear-gradient(135deg,${p.bg} 58%,${p.acc} 58%)" data-act="pal" data-v="${k}" aria-label="Палитра ${p.n}"></button>`).join('')}<button class="sw ${S.pal ? '' : 'on'}" style="background:${S.color}" data-act="pal" data-v="" aria-label="Свой цвет"></button></div>`;
 const sample = () => { const h = S.scenes.find(x => x.role === 'hook'); return h?.text ? h : { role: 'hook', ...parse('Так будет выглядеть *первая фраза*') }; };
 V.style = () => {
@@ -504,7 +508,7 @@ function pubBox(err) {
 const repub = err => { const b = $('#tgpub'); if (b && screen === 'publish') b.innerHTML = pubBox(err); if (b && screen === 'pub') b.innerHTML = chanNote() + (err ? `<p class="note warn">${err}</p>` : ''); };
 async function checkChan() {
   let d; try { d = await mini({ act: 'state' }); } catch { d = { error: 'net' }; }
-  chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (!d.error) daily = d.daily || { on: false, niche: '' }; if (screen === 'carousel') carFoot(); if (screen === 'post') { postFoot(); pview(); }
+  chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (!d.error) daily = d.daily || { on: false, niche: '' }; if (screen === 'carousel') carFoot(); if (screen === 'post') { postFoot(); pacc(); }
   soc = d.error ? (d.error === 'net' ? { error: 'net' } : null) : d.socials ?? null; resoc();
   const dl = $('#dly'); if (dl && daily) { dl.disabled = false; dl.checked = daily.on; }
   if (d.error === 'net') return repub(POST_ERR.net); repub(d.error === 'auth' ? POST_ERR.auth : '');
@@ -529,7 +533,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612212227');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612212242');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -664,7 +668,7 @@ const slidesme = () => sendSlides(false), slideschan = () => sendSlides(true);
 // Текст поста: в канал или себе в чат, одним сообщением.
 async function sendPost(toChan) {
   if (busy) return; const text = (S.postText || '').trim(); if (!text) return toast('Пост пустой');
-  if (text.length > 4096) return toast('Пост длиннее 4096 знаков, Telegram столько не берёт. Сократи его.');
+  if (tgPlain(text).length > 4096) return toast('Пост длиннее 4096 знаков, Telegram столько не берёт. Сократи его.');
   if (toChan && !(await sure(`Опубликовать пост в канале «${chan?.title || ''}»?`))) return;
   busy = true; meBox('<p class="note" role="status">Отправляю…</p>'); let d;
   try {
@@ -691,13 +695,13 @@ async function useIdea(x, ask = true) {
   Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [] }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
-const AI_ERR = { imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Бесплатный запас картинок у Cloudflare на сегодня закончился. Завтра будет новый.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
+const AI_ERR = { changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Бесплатный запас картинок у Cloudflare на сегодня закончился. Завтра будет новый.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
 const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
 let asking = false;
-async function ask(body, wait, url = AI) {
-  if (asking) return null; asking = true; const box = $('#aiBox'); if (wait) box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
+async function ask(body, wait, url = AI, where = '#aiBox') {
+  if (asking) return null; asking = true; const box = $(where); if (wait) box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
   let d; try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
-  asking = false; if (!$('#aiBox')) return null; box.innerHTML = ''; if (!d.error) return url === AI ? d.ideas : d;
+  asking = false; if (!$(where)) return null; box.innerHTML = ''; if (!d.error) return url === AI && d.ideas ? d.ideas : d;
   box.innerHTML = d.error === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>` : `<p class="note warn">${AI_ERR[d.error] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
   return null;
 }
@@ -858,11 +862,11 @@ const A = {
   },
   async postWrite() {
     if (!S.pTopic?.trim()) return toast('Сначала напиши тему');
-    if (S.postX && S.postText !== S.postJoined && !(await sure('Заменить пост? Твои правки в нём пропадут.'))) return;
+    if ((S.postText || '').trim() && S.postText !== S.postJoined && !(await sure('Заменить пост? Твои правки в нём пропадут.'))) return;
     const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
-    S.postX = x; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('[data-in="postText"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    S.postX = x; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   },
-  async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('[data-in="postText"]'); t.focus(); t.select(); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
+  async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('#ped'); t.focus(); getSelection().selectAllChildren(t); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
   postMe: () => sendPost(false), postChan: () => sendPost(true),
   drawFrom(v) { DRW.from = v; go('draw'); },
   drawKind(v) { S.drawKind = v; save(); app.querySelectorAll('[data-act=drawKind]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
@@ -886,14 +890,12 @@ const A = {
     catch (e) { err = ME_ERR[e.why] || 'Не получилось отправить. Попробуй ещё раз.'; }
     busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Картинка'); toast('Картинка в чате с ботом');
   },
-  fmtBold: () => fmtEdit((l, m, r) => { const w = m || 'слова'; return { text: `${l}**${w}**${r}`, from: l.length + 2, to: l.length + 2 + w.length }; }),
-  // плашка: знак «> » в начале каждой выделенной строки; если он там уже есть, убираем (повторное нажатие снимает плашку)
-  fmtQuote: () => fmtEdit((l, m, r) => {
-    const s0 = l.lastIndexOf('\n') + 1, e0 = r.indexOf('\n'), head = l.slice(0, s0), tail = e0 < 0 ? '' : r.slice(e0), mid = l.slice(s0) + m + (e0 < 0 ? r : r.slice(0, e0));
-    const ls = mid.split('\n'), on = ls.every(x => /^>/.test(x) || !x.trim()), out = ls.map(x => !x.trim() ? x : on ? x.replace(/^>\s?/, '') : '> ' + x).join('\n');
-    return { text: head + out + tail, from: head.length, to: head.length + out.length };
-  }),
-  fmtLink: () => fmtEdit((l, m, r) => { const w = m || 'слова'; const t = `[${w}](https://)`; return { text: l + t + r, from: l.length + t.length - 1, to: l.length + t.length - 1 }; }),
+  async postTidy() {
+    if (!(S.postText || '').trim()) return toast('Сначала напиши или вставь пост');
+    const d = await ask({ mode: 'fmt', text: S.postText }, 'Оформляю пост…', AI, '#aiTidy'); if (!d?.text) return;
+    S.postPrev = S.postText; S.postText = d.text; save(); V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Готово. Не понравилось? Нажми «Вернуть как было».');
+  },
+  postUndo() { if (S.postPrev == null) return; S.postText = S.postPrev; S.postPrev = null; save(); V.post(); toast('Вернул как было'); },
   openurl(v) { try { TG().openLink(v); } catch { open(v, '_blank'); } },
   ...TONE,
   dict, earOk: () => earOk(), earAgain, earNo, earMore() { $('#vm').hidden = true; ear.more(); }, earKeys() { const f = ear.field; earNo(); f()?.focus(); },
@@ -934,7 +936,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612212227'), TP = () => import('./talkplay.js?v=2612212227');
+const TK = () => import('./talk.js?v=2612212242'), TP = () => import('./talkplay.js?v=2612212242');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1204,7 +1206,7 @@ document.addEventListener('change', e => { if (e.target.matches('[data-color]'))
 document.addEventListener('input', e => {
   if (e.target.dataset.tcap != null && TV) { TV.capEdit[e.target.dataset.tcap] = e.target.value; tTouch(); return; }
   const t = e.target;
-  if (t.dataset.in) { S[t.dataset.in] = t.value; save(); if (['topic', 'body'].includes(t.dataset.in)) { if (!S.ownHook && !hooks().includes(S.hook)) S.hook = hooks()[0] || ''; $('#hooks').innerHTML = hookBox(); } if (t.dataset.in === 'ownHook') app.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', !t.value && p.dataset.v === S.hook)); if (t.dataset.in === 'handle') touch(); if (t.dataset.in === 'tags') { S.caps = null; save(); } if (t.dataset.in === 'postText') { plen(); pview(); } if (t.dataset.in === 'blog' && daily?.on && S.blog.trim()) { clearTimeout(setDaily.t); setDaily.t = setTimeout(() => mini({ act: 'daily', on: true, niche: S.blog.trim() }).then(d => { if (d.daily) daily = d.daily; }), 1500); } }
+  if (t.dataset.in) { S[t.dataset.in] = t.value; save(); if (['topic', 'body'].includes(t.dataset.in)) { if (!S.ownHook && !hooks().includes(S.hook)) S.hook = hooks()[0] || ''; $('#hooks').innerHTML = hookBox(); } if (t.dataset.in === 'ownHook') app.querySelectorAll('.pick').forEach(p => p.classList.toggle('on', !t.value && p.dataset.v === S.hook)); if (t.dataset.in === 'handle') touch(); if (t.dataset.in === 'tags') { S.caps = null; save(); } if (t.dataset.in === 'blog' && daily?.on && S.blog.trim()) { clearTimeout(setDaily.t); setDaily.t = setTimeout(() => mini({ act: 'daily', on: true, niche: S.blog.trim() }).then(d => { if (d.daily) daily = d.daily; }), 1500); } }
   if (t.dataset.sc) { const s = S.scenes[t.dataset.sc], was = words(s.text), marked = s.hl.map(i => was[i]); s.text = t.value; const now = words(s.text); s.hl = now.length === was.length ? s.hl : now.map((w, i) => marked.includes(w) ? i : -1).filter(i => i >= 0); S.caps = null; touch(); $('#ws' + t.dataset.sc).innerHTML = chips(t.dataset.sc); lenNote(); if (screen === 'carousel') { clearTimeout(drawSlides.t); drawSlides.t = setTimeout(() => app.querySelectorAll('.slides canvas').length === S.scenes.filter(x => x.text.trim()).length ? drawSlides() : restyle(), 250); } }
   if (t.dataset.cap) { S.caps[t.dataset.cap] = t.value; save(); count(t); }
   if (t.dataset.tf) toneEdit()[t.dataset.tf] = t.value;

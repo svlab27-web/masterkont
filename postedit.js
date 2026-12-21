@@ -1,0 +1,175 @@
+// Редактор поста «как в канале»: человек видит жирный, плашки и ссылки сразу, без звёздочек и знаков «>».
+// Внутри пост хранится той же простой разметкой, что и раньше (tgfmt.js): **жирный**, строка с «> » это плашка,
+// [слова](https://адрес) это ссылка. edHtml() превращает разметку в содержимое редактора, edMark() обратно.
+// В редакторе каждая строка поста это свой <div>, строки плашки лежат внутри <blockquote>.
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g, BOLD = /\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, QUOTE = /^[ \t]*>[ \t]?/;
+const inl = s => esc(s).replace(LINK, (_, t, u) => `<a href="${u}">${t}</a>`).replace(BOLD, '<b>$1</b>').replace(/\*\*/g, '');
+
+// Разметка → HTML редактора. Жирный через перенос строки режем на куски по строкам, у каждой строки свой <div>.
+export function edHtml(src) {
+  const lines = String(src ?? '').replace(/\r/g, '').split(/(\n[ \t]*\n)/)
+    .map((p, i) => i % 2 ? p : p.replace(/\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, (_, w) => `**${w.replace(/[ \t]*\n[ \t]*/g, '**\n**')}**`)).join('').split('\n');
+  let html = '', q = false;
+  for (const l of lines) {
+    const isQ = QUOTE.test(l), t = isQ ? l.replace(QUOTE, '') : l;
+    if (isQ !== q) { html += isQ ? '<blockquote>' : '</blockquote>'; q = isQ; }
+    html += `<div>${inl(t) || '<br>'}</div>`;
+  }
+  return html + (q ? '</blockquote>' : '');
+}
+
+const BLOCK = new Set(['DIV', 'P', 'BLOCKQUOTE', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+const BOLDW = new Set(['bold', 'bolder', '600', '700', '800', '900']);
+const okUrl = u => /^https?:\/\/[^\s()]+$/i.test(u || '');
+
+// HTML редактора (любой, в том числе после вставки и правок браузера) → разметка.
+// marks: узлы и смещения выделения [{node, off}], для них возвращаются позиции {line, col} в видимом тексте.
+export function edMark(root, marks = []) {
+  const out = []; let cur = null; const at = marks.map(() => null), pend = [];
+  const ensure = q => { if (!cur) { cur = { q, runs: [], len: 0 }; out.push(cur); } while (pend.length) at[pend.pop()] = { line: out.length - 1, col: cur.len }; return cur; };
+  const end = () => { cur = null; };
+  const hit = (node, off) => marks.forEach((m, i) => { if (m && at[i] === null && m.node === node && m.off === off && !pend.includes(i)) pend.push(i); });
+  const walk = (n, st) => {
+    if (n.nodeType === 3) {
+      if (/^\s*$/.test(n.data) && /\n/.test(n.data) && (n.parentNode === root || n.parentNode.tagName === 'BLOCKQUOTE')) return;
+      const parts = n.data.replace(/\u00a0/g, ' ').split('\n'); let base = 0;
+      parts.forEach((p, i) => {
+        if (i) { ensure(st.q); end(); }
+        const l = (p || marks.some(m => m?.node === n)) ? ensure(st.q) : null;
+        marks.forEach((m, k) => { if (m?.node === n && at[k] === null && m.off >= base && m.off <= base + p.length) at[k] = { line: out.indexOf(l), col: l.len + m.off - base }; });
+        if (p) { l.runs.push({ t: p, b: st.b, h: st.h }); l.len += p.length; }
+        base += p.length + 1;
+      });
+      return;
+    }
+    if (n.nodeType !== 1) return;
+    const tag = n.tagName, s = { ...st };
+    if (tag === 'BR') { ensure(st.q); end(); return; }
+    if (tag === 'B' || tag === 'STRONG') s.b = true;
+    const fw = n.style?.fontWeight; if (fw) s.b = BOLDW.has(fw);
+    if (tag === 'A' && okUrl(n.getAttribute('href'))) s.h = n.getAttribute('href');
+    if (tag === 'BLOCKQUOTE') s.q = true;
+    const block = BLOCK.has(tag) && n !== root;
+    if (block && cur && cur.len) end();
+    const kids = [...n.childNodes];
+    kids.forEach((c, i) => { hit(n, i); walk(c, s); });
+    hit(n, kids.length);
+    if (block) { if (pend.length) ensure(s.q); end(); }
+  };
+  walk(root, { q: false, b: false, h: '' });
+  if (pend.length) { if (!out.length) out.push({ q: false, runs: [], len: 0 }); const l = out.at(-1); while (pend.length) at[pend.pop()] = { line: out.length - 1, col: l.len }; }
+  const lines = out.map(l => {
+    const rs = []; for (const r of l.runs) { const p = rs.at(-1); if (p && p.b === r.b && p.h === r.h) p.t += r.t; else rs.push({ ...r }); }
+    const s = rs.map(r => {
+      let t = r.h ? `[${r.t.trim() || r.t}](${r.h})` : r.t;
+      if (r.h && r.t.trim() !== r.t) t = r.t.match(/^\s*/)[0] + t + r.t.match(/\s*$/)[0];
+      if (!r.b) return t;
+      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t); return m[2] ? `${m[1]}**${m[2]}**${m[3]}` : t;
+    }).join('');
+    return l.q ? `> ${s}` : s;
+  });
+  return { md: lines.join('\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, ''), at };
+}
+
+// Строки редактора по порядку (после edHtml): прямые <div> и <div> внутри плашек.
+const lineEls = root => [...root.querySelectorAll(':scope > div, :scope > blockquote > div')];
+function pointAt(root, p) {
+  const ls = lineEls(root); if (!ls.length) return { node: root, off: 0 };
+  const el = ls[Math.min(p.line, ls.length - 1)], col = p.line >= ls.length ? Infinity : p.col;
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n, left = col, last = null;
+  while ((n = w.nextNode())) { if (left <= n.data.length) return { node: n, off: left }; left -= n.data.length; last = n; }
+  return last ? { node: last, off: last.data.length } : { node: el, off: 0 };
+}
+const selMarks = () => { const s = getSelection(); return s.rangeCount ? [{ node: s.anchorNode, off: s.anchorOffset }, { node: s.focusNode, off: s.focusOffset }] : []; };
+
+// Подключить редактор. bar: панель кнопок, onChange(md) зовётся при каждой правке.
+export function edAttach(root, { bar, panel, onChange }) {
+  let saved = null; // выделение в посте: кнопка «Ссылка» уводит фокус в поле адреса
+  const inside = n => n && (n === root || root.contains(n));
+  const md = () => edMark(root).md;
+  const changed = () => onChange(md());
+  // перерисовать из разметки и вернуть выделение туда же (по строке и знаку видимого текста)
+  const redraw = (text, sel) => {
+    root.innerHTML = edHtml(text);
+    if (!sel?.length || document.activeElement !== root) return;
+    const a = pointAt(root, sel[0]), f = pointAt(root, sel[1] || sel[0]);
+    getSelection().setBaseAndExtent(a.node, a.off, f.node, f.off);
+  };
+  const state = () => {
+    const s = getSelection(), n = s.anchorNode; if (!inside(n)) return;
+    saved = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    const el = n.nodeType === 1 ? n : n.parentElement;
+    const on = { bold: document.queryCommandState('bold'), quote: !!el.closest('blockquote'), link: !!el.closest('a') };
+    bar.querySelectorAll('[data-fmt]').forEach(b => { const v = on[b.dataset.fmt]; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
+  };
+  document.addEventListener('selectionchange', state);
+  root.addEventListener('input', changed);
+  // кнопки панели не забирают фокус у поста, иначе на телефоне пропадает выделение
+  bar.addEventListener('pointerdown', e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
+  bar.addEventListener('mousedown', e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
+
+  // плашка: строки, где стоит курсор или которые выделены; повторное нажатие снимает плашку
+  const quote = () => {
+    root.focus(); const { md: text, at } = edMark(root, selMarks()); if (!at.length || !at[0]) return;
+    const ls = text.split('\n'); while (ls.length <= Math.max(at[0].line, at[1]?.line ?? 0)) ls.push('');
+    let a = Math.min(at[0].line, at[1].line), b = Math.max(at[0].line, at[1].line);
+    while (a < b && !ls[a].replace(QUOTE, '').trim()) a++; while (b > a && !ls[b].replace(QUOTE, '').trim()) b--;
+    const off = ls.slice(a, b + 1).every(l => QUOTE.test(l));
+    for (let i = a; i <= b; i++) ls[i] = off ? ls[i].replace(QUOTE, '') : '> ' + ls[i].replace(QUOTE, '');
+    redraw(ls.join('\n'), at); changed(); state();
+  };
+  const cmd = { bold: () => { root.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand('bold'); changed(); state(); }, quote, link: () => openLink() };
+  bar.addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (b) cmd[b.dataset.fmt](); });
+
+  // Enter на пустой последней строке плашки выводит из плашки, как в Telegram
+  root.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+    const s = getSelection(), el = s.anchorNode?.nodeType === 1 ? s.anchorNode : s.anchorNode?.parentElement, bq = el?.closest('blockquote'), line = el?.closest('div');
+    if (!bq || !line || line === root || line.textContent.trim() || line !== bq.lastElementChild) return;
+    e.preventDefault(); const { md: text, at } = edMark(root, selMarks()); const ls = text.split('\n'); const i = at[0]?.line ?? ls.length - 1;
+    if (ls[i] !== undefined) ls[i] = ''; else ls.push('');
+    redraw(ls.join('\n'), [{ line: i, col: 0 }]); changed();
+  });
+  // вставка: только текст; если в нём уже есть разметка (**, >, [слова](адрес)), она сразу оформится
+  root.addEventListener('paste', e => {
+    const t = e.clipboardData?.getData('text/plain'); if (t == null) return; e.preventDefault();
+    if (!/\n|\*\*|\]\(https?:|^\s*>/.test(t)) { document.execCommand('insertText', false, t); return; }
+    document.execCommand('insertHTML', false, edHtml(t));
+    const { md: text, at } = edMark(root, selMarks()); redraw(text, at); changed();
+  });
+  // нажатие на ссылку в посте открывает её адрес для правки
+  root.addEventListener('click', e => { const a = e.target.closest('a'); if (a && inside(a)) { e.preventDefault(); openLink(a); } });
+
+  // Ссылка: поле адреса прямо под кнопками
+  function openLink(a) {
+    const s = getSelection(); if (!a && inside(s.anchorNode)) a = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('a');
+    if (a && !inside(a)) a = null;
+    if (!a && !saved) { root.focus(); saved = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null; }
+    const words = a ? a.textContent : saved ? saved.toString().trim() : '';
+    panel.hidden = false;
+    panel.innerHTML = `<label class="f" for="lnkU" style="margin-top:0">Адрес ссылки</label>
+      <input type="url" id="lnkU" inputmode="url" autocomplete="off" placeholder="https://…" value="${esc(a ? a.getAttribute('href') : '')}">
+      <label class="f" for="lnkT">Слова, которые увидит читатель</label>
+      <input type="text" id="lnkT" value="${esc(words)}" placeholder="Например: записаться на консультацию">
+      <p class="mut lnkhelp">${a ? 'Поменяй адрес или слова и нажми «Готово».' : words ? 'Вставь адрес, нажми «Готово», и выделенные слова станут ссылкой.' : 'Совет: сначала выдели в посте слова, которые станут ссылкой. Или напиши их здесь, и ссылка встанет туда, где курсор.'}</p>
+      <div class="lnkrow"><button type="button" class="btn" data-l="ok">Готово</button>${a ? '<button type="button" class="btn alt" data-l="off">Убрать ссылку</button>' : ''}<button type="button" class="btn alt" data-l="no">Отмена</button></div><p class="note warn" id="lnkErr" hidden></p>`;
+    const u = panel.querySelector('#lnkU'); u.focus();
+    panel.onclick = e => {
+      const k = e.target.closest('[data-l]')?.dataset.l; if (!k) return;
+      if (k === 'no') return closeLink();
+      if (k === 'off') { a.replaceWith(...a.childNodes); closeLink(); return changed(); }
+      let url = u.value.trim(), w = panel.querySelector('#lnkT').value.trim(); const err = panel.querySelector('#lnkErr');
+      if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url.replace(/^\/+/, '');
+      if (!okUrl(url) || !/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(url)) { err.hidden = false; err.textContent = 'Проверь адрес: он должен быть похож на https://site.kz или t.me/kanal, без пробелов.'; return u.focus(); }
+      if (!w) w = url.replace(/^https?:\/\//i, '');
+      if (a) { a.setAttribute('href', url); if (a.textContent !== w) a.textContent = w; closeLink(); return changed(); }
+      root.focus(); const s = getSelection(); s.removeAllRanges(); if (saved && inside(saved.startContainer)) s.addRange(saved); else { const r = document.createRange(); r.selectNodeContents(root); r.collapse(false); s.addRange(r); }
+      document.execCommand('insertHTML', false, `<a href="${esc(url)}">${esc(w)}</a>`);
+      closeLink(); changed();
+    };
+    panel.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); panel.querySelector('[data-l="ok"]').click(); } if (e.key === 'Escape') closeLink(); };
+  }
+  function closeLink() { panel.hidden = true; panel.innerHTML = ''; }
+  return { set: text => { root.innerHTML = edHtml(text); closeLink(); }, detach: () => document.removeEventListener('selectionchange', state) };
+}

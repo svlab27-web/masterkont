@@ -121,7 +121,14 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .stg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .stg .brv{flex:none;width:100%;height:auto;aspect-ratio:9/16}
 /* Пост для канала: кнопки оформления и предпросмотр как в Telegram, плашки в цвете канала (--acc) */
-.fmtbar{display:flex;gap:8px;margin:0 0 8px}.fmtbar .btn{flex:1;padding:9px 6px;font-size:14px;margin:0}
+.fmtbar{display:flex;gap:8px;margin:0;padding:8px 0;position:sticky;top:var(--hh,56px);z-index:4;background:#fff}.fmtbar .btn{flex:1;padding:9px 6px;font-size:14px;margin:0}
+.fmtbar .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ped{min-height:240px;outline:none;position:relative;cursor:text;-webkit-user-select:text;user-select:text}
+.ped:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#368AD1) 45%,transparent)}
+.ped.blank::before{content:attr(data-ph);position:absolute;left:12px;right:12px;top:10px;color:#8A94A6;pointer-events:none}
+.tgmsg.ped a{pointer-events:auto;cursor:pointer;text-decoration:underline}
+.lnk{background:var(--soft);border-radius:12px;padding:12px;margin:0 0 10px}.lnk input{width:100%}
+.lnkrow{display:flex;gap:8px;margin-top:8px}.lnkrow .btn{flex:1;margin:0;padding:10px 6px}.lnkhelp{font-size:13px;margin:6px 0 0}
 .fmth{font-size:13px;margin-top:4px}
 .tgview{background:#DCE8D2;border-radius:16px;padding:14px 12px}
 .tgmsg{background:#fff;color:#000;border-radius:14px 14px 14px 4px;padding:10px 12px;font-size:15px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
