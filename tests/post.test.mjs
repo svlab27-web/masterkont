@@ -1,0 +1,23 @@
+// Запуск: npm test. Пост для канала: строки внутри куска сохраняются, номера исследований и второй вопрос убираются. Без сети.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const imp = p => import(new URL('../' + p, import.meta.url).href);
+Object.assign(process.env, { AI_KEY: 'x' });
+const POST = 'Часто слышу: «и овец считаю, а уснуть не получается».\nЧто делать?! 🙈\n\n> ❶ **Как переключиться?**\n\nВ зал после работы сил нет.\nА вот прогулка поможет 💯\nОна снижает стресс (35777076, 35565879).\n\nА ты гуляешь вечером?';
+globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Сон', hook: 'Полчаса прогулки работают лучше снотворных', post: POST, cta: 'Когда ты последний раз гуляла перед сном?' }] }) } }] }));
+const { askAI, POST: PROMPT } = await imp('api/_ai.js');
+
+test('пост строками: строки куска подряд, эмодзи и плашка на месте', async () => {
+  const [x] = await askAI({ mode: 'post', topic: 'прогулка перед сном' });
+  assert.ok(x.post.startsWith('Часто слышу: «и овец считаю, а уснуть не получается».\nЧто делать?! 🙈\n\n> ❶ **Как переключиться?**'), x.post);
+  assert.ok(x.post.includes('В зал после работы сил нет.\nА вот прогулка поможет 💯'));
+});
+test('номера исследований из текста убраны, второй вопрос перед призывом тоже', async () => {
+  const [x] = await askAI({ mode: 'post', topic: 'прогулка перед сном' });
+  assert.ok(x.post.includes('Она снижает стресс.') && !/\d{7}/.test(x.post));
+  assert.ok(!x.post.includes('А ты гуляешь вечером?'));
+});
+test('задание: рассуждение, строки, без номеров исследований и клише', () => {
+  for (const w of ['пост-рассуждение', 'строками', 'номера исследований', 'давай разберёмся', 'А вот…']) assert.ok(PROMPT.includes(w), w);
+});
