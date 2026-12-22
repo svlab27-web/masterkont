@@ -2,6 +2,7 @@
 // Переменные окружения: AI_KEY, MK_CODE (код доступа), по желанию AI_URL и AI_MODEL.
 import { askAI, loadStyle, MODES, tidyPost } from './_ai.js';
 import { who } from './_tg.js';
+import { loadHist, saveHist } from './_hist.js';
 const ORIGIN = 'https://svlab27-web.github.io', HOUR = 40, hits = [];
 
 export default async function handler(req, res) {
@@ -27,7 +28,13 @@ export default async function handler(req, res) {
     try { return res.status(200).json({ text: await tidyPost(b.text) }); }
     catch (e) { if (e.code === 'changed') return no(422, 'changed'); console.error('tidy', e.name, e.message); return no(502, 'ai'); }
   }
-  const style = process.env.BLOB_READ_WRITE_TOKEN || globalThis.__mkBlob ? await loadStyle(uid) : null;
-  try { return res.status(200).json({ ideas: await askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style }) }); }
+  // angle: угол поста (angles.js) или auto. Для поста берём и прошлые посты, чтобы новый их не повторял, и запоминаем новый.
+  const store = !!(process.env.BLOB_READ_WRITE_TOKEN || globalThis.__mkBlob);
+  const [style, recent] = store ? await Promise.all([loadStyle(uid), mode === 'post' ? loadHist(uid) : []]) : [null, []];
+  try {
+    const ideas = await askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style, angle: b.angle, recent });
+    if (mode === 'post' && store) await saveHist(uid, ideas[0], recent);
+    return res.status(200).json({ ideas });
+  }
   catch (e) { console.error('ai', e.name, e.message); return no(502, 'ai'); }
 }

@@ -7,6 +7,7 @@ import { handleUpload } from '@vercel/blob/client';
 import { tg, checkInit, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
 import { pp, groupOf, profilesOf, postState, ppPostPath, NETS } from './_pp.js';
 import { tgHtml, tgPlain, tgMarked } from '../tgfmt.js';
+import { saveHist, postOf } from './_hist.js';
 
 const MB = 1024 * 1024, MAX = 50 * MB, PMAX = 10 * MB; // Telegram: видео от бота до 50 МБ, фото до 10 МБ
 const VIDEO = /^clips\/[\w-]{1,70}\.mp4$/, PHOTO = /^clips\/[\w-]{1,70}\.jpg$/;
@@ -89,6 +90,7 @@ export default async function handler(req, res) {
   if (b.act === 'text') {
     if (b.photo !== undefined && !PHOTO.test(String(b.photo))) return no(400, 'path');
     const out = await sendText(b, user); if (b.photo) await remove(out.url || String(b.photo));
+    if (b.to === 'channel' && out.c === 200) await saveHist(user.id, postOf(b.text)); // вышедший пост тоже помним, чтобы новые его не повторяли
     return res.status(out.c).json(out.body);
   }
   if (b.act === 'draft') {

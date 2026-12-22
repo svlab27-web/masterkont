@@ -1,9 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612220944';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612220944';
-import { listen, record, browserCanListen } from './voice.js?v=2612220944';
-import { NICHES, IDEAS } from './ideas.js?v=2612220944';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612220944';
-import { edAttach } from './postedit.js?v=2612220944';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221130';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221130';
+import { listen, record, browserCanListen } from './voice.js?v=2612221130';
+import { NICHES, IDEAS } from './ideas.js?v=2612221130';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612221130';
+import { edAttach } from './postedit.js?v=2612221130';
+import { ANGLES } from './angles.js?v=2612221130';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -338,6 +339,7 @@ const accent = () => { const c = chan?.color; return Number.isInteger(c) ? ACCEN
 const pacc = () => $('#ped')?.style.setProperty('--acc', accent());
 let ED = null; // редактор поста (postedit.js)
 const PH = 'Нажми «Написать пост» выше или вставь сюда свой текст.';
+const angleName = k => (ANGLES.find(a => a[0] === k) || [])[1] || '';
 // кнопки оформления: команда редактора, значок, подпись, полное название для экранного диктора
 const FMT = [['bold', '<b>Ж</b>', 'Жирный', 'Жирный'], ['quote', '❝', 'Плашка', 'Плашка'], ['fold', '❝<small>▾</small>', 'Свёрнутая', 'Свёрнутая плашка'], ['spoiler', '<i class="sp">аб</i>', 'Спойлер', 'Спойлер: скрыть слова'], ['link', '🔗', 'Ссылка', 'Ссылка'], ['icons', '☕', 'Иконки', 'Иконки и номера плашек']];
 // любимые эмодзи автора из его языкового стиля (если стиль уже открывали)
@@ -349,8 +351,9 @@ V.post = () => {
   app.innerHTML = `<p>Напишу пост для канала ${S.toneOn ? 'твоим языковым стилем' : 'живым языком. Чтобы он звучал как ты, настрой языковой стиль'}.</p>
   <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: детокс соками, что на самом деле" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
   <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}
+  <label class="f">Угол</label>${sel([['auto', 'Подбери сам'], ...ANGLES], S.pAngle || 'auto', 'pAngle')}<p class="mut" style="margin-top:6px">С какой стороны зайти в тему. «Подбери сам» каждый раз берёт угол, которого не было в последних постах. Первые строки и обороты прошлых постов я не повторяю.</p>
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>
-  <h2>${x ? 'Пост' : 'Свой пост'}</h2><p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
+  <h2>${x ? 'Пост' : 'Свой пост'}</h2>${x?.angle && angleName(x.angle) ? `<p class="mut">Угол: ${angleName(x.angle)}</p>` : ''}<p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
   <div class="fmtwrap"><div class="fmtbar" id="fbar">${FMT.map(([k, i, t, l]) => `<button type="button" class="btn alt" data-fmt="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="fi">${i}</span>${t}</button>`).join('')}</div><div id="ico" class="ico" hidden></div></div>
   <div id="lnk" class="lnk" hidden></div>
   <div class="tgview">${COVER ? `<img class="tgcover" src="${COVER}" alt="Обложка поста">` : ''}<div id="ped" class="tgmsg ped" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Текст поста" spellcheck="true" data-ph="${PH}"></div></div><p class="mut" id="plen"></p>
@@ -538,7 +541,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612220944');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612221130');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -852,6 +855,7 @@ const A = {
   async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
   code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'draw' ? 'draw' : 'write'](); },
   sFormat(v) { S.sFormat = v; save(); const y = scrollY; V.scenario(); scrollTo(0, y); },
+  pAngle(v) { S.pAngle = v; save(); const y = scrollY; V.post(); scrollTo(0, y); },
   async scenWrite() {
     if (!S.sTopic?.trim()) return toast('Сначала напиши тему');
     const r = await ask({ mode: 'scenario', topic: S.sTopic, said: S.sSaid || '', format: S.sFormat || 'auto', niche: S.blog }, 'Расписываю сценарий по кадрам…');
@@ -868,7 +872,7 @@ const A = {
   async postWrite() {
     if (!S.pTopic?.trim()) return toast('Сначала напиши тему');
     if ((S.postText || '').trim() && S.postText !== S.postJoined && !(await sure('Заменить пост? Твои правки в нём пропадут.'))) return;
-    const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
+    const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog, angle: S.pAngle || 'auto' }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
     S.postX = x; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   },
   async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('#ped'); t.focus(); getSelection().selectAllChildren(t); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
@@ -941,7 +945,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612220944'), TP = () => import('./talkplay.js?v=2612220944');
+const TK = () => import('./talk.js?v=2612221130'), TP = () => import('./talkplay.js?v=2612221130');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
