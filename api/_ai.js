@@ -351,7 +351,7 @@ function postIdea(x, sources, style) {
   if (ps.length > 1 && same(bare(ps.at(-1)), cta)) ps.pop();
   // номера исследований читателю не нужны: они в списке источников
   for (let i = 0; i < ps.length; i++) ps[i] = ps[i].replace(/\s*\((?:PMID:?\s*)?\d{7,9}(?:\s*[,;]\s*(?:PMID:?\s*)?\d{7,9})*\)/gi, '');
-  for (let i = 0; i < ps.length; i++) ps[i] = ps[i].replace(/(^|[.!?…]\s+)Давай(?:те)? (?:разбер[её]мся|разбираться)[^.!?\n]*[.!?]?\s*/g, '$1').replace(/,\s*,/g, ',').trim();
+  for (let i = 0; i < ps.length; i++) ps[i] = ps[i].replace(/(^|[.!?…]\s+)(?:(?:Но|И|А|Так что),? )?[Дд]авай(?:те)? (?:разбер[её]мся|разбираться)[^.!?\n]*[.!?]?\s*/g, '$1').replace(/,\s*,/g, ',').trim();
   if (ps.length > 2 && cta && !ps.at(-1).includes("\n") && (/\?\s*\S{0,3}$/.test(ps.at(-1)) || /\?.*коммент/i.test(ps.at(-1))) && !/^>/.test(ps.at(-1)) && ps.at(-1).length < 200) ps.pop(); // второй вопрос подряд с призывом
   if (ps.length && !bye) ps[ps.length - 1] = ps.at(-1).replace(/[,;]?\s*(?:и\s+)?береги(?:те)?\s+себя[.!)]*\s*$/i, '.').replace(/\.\.$/, '.'); // прощальная вода в конце
   while (ps.length > 1 && !bare(ps.at(-1)).replace(/[.\s]/g, '')) ps.pop();

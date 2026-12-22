@@ -102,3 +102,8 @@ test('переписанная строка, где повтор остался,
   seen = []; const [x] = await askAI({ mode: 'post', topic: 'сон', angle: 'body', recent });
   assert.equal(x.post, 'А оно нам надо? Нет.\n\n> 🫨 **1. Откуда тяга к ночи?**\n\nТекст.');
 });
+test('«Но давайте разбираться» в середине абзаца тоже убирается', async () => {
+  replies = [{ ideas: [{ topic: 'Кофе', hook: '☕ Кофе натощак', post: 'Многие боятся кофе натощак. Но давайте разбираться.\n\nТекст.', cta: 'Пьёте?' }] }, {}];
+  const [x] = await askAI({ mode: 'post', topic: 'кофе', angle: 'myth' });
+  assert.equal(x.post, 'Многие боятся кофе натощак.\n\nТекст.');
+});
