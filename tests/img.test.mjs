@@ -40,7 +40,7 @@ test('лимит в день: после двух картинок отказ da
   await call({ act: 'draw', q: 'утро, кофе' }); calls = [];
   const r = await call({ act: 'draw', q: 'ещё одна' });
   assert.equal(r.code, 429); assert.equal(r.body.error, 'day'); assert.ok(!calls.some(x => x.url.includes('cloudflare')));
-  assert.deepEqual((await call({ act: 'left' })).body, { left: 0, day: 2 });
+  assert.deepEqual((await call({ act: 'left' })).body, { left: 0, day: 2, own: false });
 });
 test('ошибки Cloudflare: кончился запас → quota, неверный ключ → cfkey; счётчик не растёт', async () => {
   store.clear();

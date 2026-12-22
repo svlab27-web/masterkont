@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221449';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221449';
-import { listen, record, browserCanListen } from './voice.js?v=2612221449';
-import { NICHES, IDEAS } from './ideas.js?v=2612221449';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612221449';
-import { edAttach } from './postedit.js?v=2612221449';
-import { ANGLES } from './angles.js?v=2612221449';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221612';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221612';
+import { listen, record, browserCanListen } from './voice.js?v=2612221612';
+import { NICHES, IDEAS } from './ideas.js?v=2612221612';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612221612';
+import { edAttach } from './postedit.js?v=2612221612';
+import { ANGLES } from './angles.js?v=2612221612';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -371,7 +371,37 @@ V.post = () => {
 };
 /* ---------- картинка по описанию (Cloudflare Workers AI, бесплатный дневной запас) ---------- */
 // DRW.img: последняя картинка (data URL) живёт только в памяти; from: откуда пришли (главный экран или «Фото и видео»).
-const DRW = { from: 'home', img: '', alt: '', left: null };
+const DRW = { from: 'home', img: '', alt: '', left: null, own: null, day: 10 };
+// Свой Cloudflare: CF.open показывает шаги, CF.step: '' (ключ) или 'acc' (нужен номер аккаунта), CF.hand: буфер не прочитался, вставка в поле.
+// CF.tok: ключ живёт в памяти только до конца подключения.
+const CF = { open: false, step: '', hand: false, busy: false, tok: '', err: '', tried: false };
+const CF_ERR = { cftoken: 'Скопирован не тот текст. Нажми в Cloudflare «Copy API Token» и вернись сюда.', cfbad: 'Cloudflare не принял ключ. Создай новый: нажми «Create a Workers AI API Token», потом «Copy API Token».', cfnet: 'Cloudflare сейчас не отвечает. Попробуй через минуту.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', net: 'Нет связи с сервером. Проверь интернет и попробуй ещё раз.' };
+const cfBox = () => {
+  if (DRW.own) return `<div class="note">Картинки рисуются из твоего Cloudflare.<br><button class="lnk" data-act="cfOff" style="margin:8px 0 0;padding:0;background:none">Отключить свой Cloudflare</button></div>`;
+  if (DRW.own === null) return '';
+  const err = CF.err ? `<p class="note warn" role="alert">${esc(CF.err)}</p>` : '';
+  if (CF.busy) return '<p class="note" role="status">Проверяю ключ в Cloudflare…</p>';
+  const what = CF.step === 'acc' ? 'номер аккаунта' : 'ключ';
+  const hand = CF.hand ? `<p>Телефон не разрешил прочитать скопированное. Вставь ${what} в поле ниже: нажми на поле, подержи палец и выбери «Вставить».</p>
+    <input type="password" id="cfin" autocomplete="off" aria-label="${what}"><button class="btn wide" data-act="cfSend">Подключить</button>` : '';
+  if (CF.step === 'acc') return `<div class="note">${err}<p>Ключ принят, но Мастерконт не нашёл по нему твой аккаунт Cloudflare. На той же странице «Use REST API» скопируй Account ID, это номер твоего аккаунта, и нажми кнопку.</p>
+    ${hand || '<button class="btn wide" data-act="cfPaste">Номер аккаунта скопирован</button>'}<button class="lnk" data-act="cfReset" style="margin:10px 0 0;padding:0;background:none">Начать заново</button></div>`;
+  if (!CF.open) return `<div class="note"><b>Больше картинок со своим Cloudflare</b><p style="margin:6px 0 8px">Сейчас картинки рисуются из общего запаса Мастерконта, до ${DRW.day} в день. Подключи свой Cloudflare, и у тебя будет свой запас: бесплатно около 95 картинок в день.</p>
+    <button class="btn alt wide" data-act="cfOpen">Подключить свой Cloudflare</button></div>`;
+  return `<div class="note">${err}<b>Подключить свой Cloudflare</b>
+    <p style="margin:8px 0 4px"><b>1.</b> Зарегистрируйся в Cloudflare, это бесплатно: почта, пароль, подтверждение почты.</p>
+    <button class="btn alt wide" data-act="openext" data-v="https://dash.cloudflare.com/sign-up/workers-and-pages">Открыть Cloudflare</button>
+    <p style="margin:12px 0 4px"><b>2.</b> Открой страницу Workers AI и нажми по очереди:</p>
+    <ul style="margin:0 0 6px;padding-left:22px"><li>«Use REST API»</li><li>«Create a Workers AI API Token»</li><li>«Create API Token»</li><li>«Copy API Token»</li></ul><p style="margin:0 0 6px">Так ты скопируешь ключ.</p>
+    <button class="btn alt wide" data-act="openext" data-v="https://dash.cloudflare.com/?to=/:account/ai/workers-ai">Открыть Workers AI</button>
+    <p style="margin:12px 0 4px"><b>3.</b> Вернись сюда и нажми кнопку.</p>
+    ${hand || '<button class="btn wide" data-act="cfPaste">Ключ скопирован</button>'}
+    <p class="mut" style="margin:10px 0 0">Тариф выбираешь в самом Cloudflare. Бесплатный: около 95 картинок в день, новый запас каждый день в 5:00 по времени Казахстана. Платный Workers Paid: от 5 $ в месяц, сверх бесплатного запаса около 0,1 цента за картинку.</p>
+    <p class="mut" style="margin:6px 0 0">Ключ хранится в зашифрованном виде и нужен только для картинок. Отключить можно в любой момент.</p></div>`;
+};
+const cfShow = () => { const b = $('#cfbox'); if (b) b.innerHTML = cfBox(); const l = $('#dleft'); if (l) l.textContent = DRW.own || DRW.left === null ? '' : `Сегодня осталось картинок: ${DRW.left}`; };
+async function imgCall(body) { try { return await (await fetch(API + '/api/img', { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) })).json(); } catch { return { error: 'net' }; } }
+async function cfLoad() { if (CF.tried) return; CF.tried = true; const d = await imgCall({ act: 'left' }); if (d.error) { CF.tried = false; return; } Object.assign(DRW, { own: !!d.own, left: d.left, ...(d.own ? {} : { day: d.day }) }); cfShow(); }
 let COVER = ''; // обложка поста: картинка над текстом в канале
 const drawRes = () => DRW.img ? `<figure class="drw"><img src="${DRW.img}" alt="${esc(DRW.alt)}"><figcaption class="mut">${esc(DRW.alt)}</figcaption></figure>
   <button class="btn alt wide" data-act="draw">Ещё вариант</button>
@@ -383,7 +413,8 @@ V.draw = () => {
   <label class="f" for="dq">Что нарисовать</label>${says('in-drawQ', 'что нарисовать', `<textarea id="dq" data-in="drawQ" rows="3" maxlength="300" placeholder="Например: женщина спит в уютной спальне, раннее утро, мягкий свет">${esc(S.drawQ || '')}</textarea>`)}
   <label class="f">Вид</label>${sel([['photo', 'Как фото'], ['art', 'Иллюстрация']], S.drawKind || 'photo', 'drawKind')}
   <p class="mut" style="margin-top:6px">Описание уйдёт во внешний ИИ-сервис, личных данных в нём не пиши. Реальных людей, врачей и «до и после» не рисую.</p>
-  <button class="btn ${DRW.img ? 'alt ' : ''}wide" data-act="draw">Нарисовать</button><div id="aiBox"></div><p class="mut" id="dleft">${DRW.left === null ? '' : `Сегодня осталось картинок: ${DRW.left}`}</p><div id="drw">${drawRes()}</div>`;
+  <button class="btn ${DRW.img ? 'alt ' : ''}wide" data-act="draw">Нарисовать</button><div id="aiBox"></div><p class="mut" id="dleft">${DRW.own || DRW.left === null ? '' : `Сегодня осталось картинок: ${DRW.left}`}</p><div id="drw">${drawRes()}</div><div id="cfbox">${cfBox()}</div>`;
+  cfLoad();
 };
 const dataBlob = u => fetch(u).then(r => r.blob());
 const palRow = () => `<div class="chips">${Object.entries(PALETTES).map(([k, p]) => `<button class="sw ${S.pal === k ? 'on' : ''}" style="background:linear-gradient(135deg,${p.bg} 58%,${p.acc} 58%)" data-act="pal" data-v="${k}" aria-label="Палитра ${p.n}"></button>`).join('')}<button class="sw ${S.pal ? '' : 'on'}" style="background:${S.color}" data-act="pal" data-v="" aria-label="Свой цвет"></button></div>`;
@@ -548,7 +579,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612221449');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612221612');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -711,9 +742,22 @@ async function useIdea(x, ask = true) {
   Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [] }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
-const AI_ERR = { changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Бесплатный запас картинок у Cloudflare на сегодня закончился. Завтра будет новый.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
+const AI_ERR = { changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Общий запас картинок на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать сейчас, подключи свой Cloudflare ниже.', myquota: 'Запас твоего Cloudflare на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать больше, включи в Cloudflare платный тариф Workers Paid.', mykey: 'Твой Cloudflare не принял ключ. Отключи свой Cloudflare ниже и подключи заново.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
 const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
 let asking = false;
+// Подключение своего Cloudflare: сначала ключ, потом, если Cloudflare не показал аккаунт, номер аккаунта.
+async function cfSend(t) {
+  const acc = CF.step === 'acc';
+  if (acc ? !/^[0-9a-f]{32}$/i.test(t) : !/^[\w.-]{20,300}$/.test(t) || /^[0-9a-f]{32}$/i.test(t)) { CF.err = acc ? 'Скопирован не тот текст. На странице «Use REST API» скопируй Account ID.' : CF_ERR.cftoken; return cfShow(); }
+  if (!acc) CF.tok = t;
+  CF.busy = true; CF.err = ''; cfShow();
+  const d = await imgCall({ act: 'connect', token: CF.tok, ...(acc ? { acc: t } : {}) });
+  CF.busy = false;
+  if (d.error === 'cfacc') { CF.step = 'acc'; CF.hand = false; CF.err = acc ? 'Этот номер аккаунта не подошёл. Скопируй Account ID ещё раз.' : ''; return cfShow(); }
+  if (d.error) { if (d.error === 'cfbad') Object.assign(CF, { step: '', tok: '' }); CF.err = CF_ERR[d.error] || 'Не получилось подключить. Попробуй ещё раз.'; return cfShow(); }
+  Object.assign(CF, { open: false, step: '', hand: false, tok: '', err: '' }); Object.assign(DRW, { own: true, left: d.left });
+  cfShow(); toast('Cloudflare подключён. Картинки рисуются из твоего запаса.');
+}
 async function ask(body, wait, url = AI, where = '#aiBox') {
   if (asking) return null; asking = true; const box = $(where); if (wait) box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
   let d; try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
@@ -891,7 +935,7 @@ const A = {
   async draw() {
     const q = (S.drawQ || '').trim(); if (q.length < 3) return toast('Опиши, что нарисовать');
     const d = await ask({ act: 'draw', q, kind: S.drawKind || 'photo' }, 'Рисую картинку…', API + '/api/img');
-    if (d?.left !== undefined) DRW.left = d.left; if (!d?.img) { const e = $('#dleft'); if (e && DRW.left !== null) e.textContent = `Сегодня осталось картинок: ${DRW.left}`; return; }
+    if (d?.left !== undefined) DRW.left = d.left; if (d?.own !== undefined) DRW.own = d.own; if (!d?.img) return cfShow();
     Object.assign(DRW, { img: d.img, alt: d.alt || q }); if (screen === 'draw') { V.draw(); $('#drw')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   },
   async drawUse() {
@@ -899,6 +943,21 @@ const A = {
     if (!m) return toast('Не получилось добавить картинку. Попробуй ещё раз.');
     media.push(m); touch(); if (m.file) keepFile(m.id, m.file); m.file = null;
     toast('Картинка в «Фото и видео», последней'); go('media');
+  },
+  cfOpen() { CF.open = true; CF.err = ''; cfShow(); },
+  cfReset() { Object.assign(CF, { step: '', hand: false, tok: '', err: '' }); cfShow(); },
+  // «Ключ скопирован»: читаем буфер, сразу очищаем его; если телефон не даёт прочитать, показываем поле для вставки.
+  async cfPaste() {
+    let t = ''; try { t = (await navigator.clipboard.readText()).trim(); } catch {}
+    if (!t) { CF.hand = true; CF.err = ''; cfShow(); return $('#cfin')?.focus(); }
+    navigator.clipboard.writeText('').catch(() => {});
+    cfSend(t);
+  },
+  cfSend() { const i = $('#cfin'), t = (i?.value || '').trim(); if (i) i.value = ''; if (!t) return toast('Вставь скопированное в поле'); cfSend(t); },
+  async cfOff() {
+    if (!(await sure('Отключить свой Cloudflare? Картинки снова будут рисоваться из общего запаса Мастерконта.'))) return;
+    const d = await imgCall({ act: 'disconnect' }); if (d.error) return toast('Не получилось отключить. Попробуй ещё раз.');
+    Object.assign(DRW, { own: false, left: d.left, day: d.day }); Object.assign(CF, { open: false, step: '', hand: false, tok: '', err: '' }); cfShow(); toast('Свой Cloudflare отключён');
   },
   drawCover() { if (!DRW.img) return; COVER = DRW.img; toast('Обложка готова. Пост выйдет с картинкой над текстом.'); go('post'); },
   coverOff() { COVER = ''; V.post(); },
@@ -955,7 +1014,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612221449'), TP = () => import('./talkplay.js?v=2612221449');
+const TK = () => import('./talk.js?v=2612221612'), TP = () => import('./talkplay.js?v=2612221612');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {

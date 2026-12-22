@@ -1,5 +1,6 @@
 // Общая часть ИИ-помощника: задание для ИИ, языковой стиль автора и разбор ответа. Ею пользуются приложение (ideas.js, style.js) и бот (bot.js).
 // Файл начинается с «_», поэтому Vercel не делает из него отдельный адрес.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { studies } from './_pubmed.js';
 import { readJSON, stylePath, owners } from './_tg.js';
 import { numberQuotes, noNumbers } from '../tgfmt.js';
@@ -254,10 +255,25 @@ function styleBlock(st) {
 }
 
 const fail = why => Object.assign(new Error(why), { code: 'ai' });
+// Проба моделей для текстов (22.12, только первый владелец): весь путь поста идёт через выбранную модель.
+// TRY.run({model}, …): внутри все вызовы chat() уходят этой модели; в объект пробы askAI кладёт главное задание (prompt) и черновик (draft).
+// Без пробы всё как раньше: DeepSeek. Ключи: AI_KEY (DeepSeek), GEMINI_KEY (Google), OPENAI_KEY (OpenAI, по желанию).
+export const TRY = new AsyncLocalStorage();
+export const TEXT_MODELS = {
+  deepseek: () => ({ url: process.env.AI_URL || 'https://api.deepseek.com/chat/completions', key: process.env.AI_KEY, model: process.env.AI_MODEL || 'deepseek-flash' }),
+  gemini: () => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_KEY, model: process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash' }),
+  gpt: () => ({ url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_KEY, model: process.env.OPENAI_MODEL || 'gpt-6.2-sol' }),
+};
 export async function chat(messages, { json = true, max = 3000, temperature = 0.9, timeout = 50000, think = false } = {}) {
-  const { AI_KEY, AI_URL = 'https://api.deepseek.com/chat/completions', AI_MODEL = 'deepseek-flash' } = process.env;
-  const r = await fetch(AI_URL, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'content-type': 'application/json', authorization: `Bearer ${AI_KEY}` }, body: JSON.stringify({ model: AI_MODEL, temperature, max_tokens: max, thinking: { type: think ? 'enabled' : 'disabled' }, ...(json ? { response_format: { type: 'json_object' } } : {}), messages }) });
-  if (!r.ok) throw fail(`status ${r.status}`);
+  const which = TEXT_MODELS[TRY.getStore()?.model] ? TRY.getStore().model : 'deepseek', p = TEXT_MODELS[which]();
+  if (!p.key) throw fail(`nokey ${which}`);
+  const body = { model: p.model, ...(json ? { response_format: { type: 'json_object' } } : {}), messages };
+  if (which === 'deepseek') Object.assign(body, { temperature, max_tokens: max, thinking: { type: think ? 'enabled' : 'disabled' } });
+  // у Gemini 3 и GPT размышление не выключается и считается в длину ответа: даём запас
+  else if (which === 'gemini') Object.assign(body, { temperature, max_tokens: max + 6000, reasoning_effort: think ? 'medium' : 'low' });
+  else Object.assign(body, { max_completion_tokens: max + 6000, reasoning_effort: think ? 'medium' : 'low' });
+  const r = await fetch(p.url, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` }, body: JSON.stringify(body) });
+  if (!r.ok) { if (which !== 'deepseek') console.error('try', which, r.status, (await r.text().catch(() => '')).slice(0, 300)); throw fail(`status ${r.status}`); }
   return (await r.json()).choices[0].message.content;
 }
 
@@ -435,7 +451,10 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   }[mode];
   const base = { ideas: SYSTEM, text: SYSTEM, scenario: SCENARIO, post: POST }[mode];
   const sys = style?.address === 'вы' ? base.replace(/к (зрителю|читателю) обращаешься на «ты»\./, (_, w) => `к ${w} обращаешься на «вы»: все глаголы и местоимения к ${w} на «вы», ни одного «ты» («попробуйте», «у вас», а не «попробуй», «у тебя»).`) : base;
-  const out = await chat([{ role: 'system', content: sys + styleBlock(style) }, { role: 'user', content: `${ask}\n${data}` }], { timeout: style?.science ? left(12000, 30000) : 50000 });
+  const main = [{ role: 'system', content: sys + styleBlock(style) }, { role: 'user', content: `${ask}\n${data}` }], probe = TRY.getStore();
+  if (probe) probe.prompt = main;
+  const out = await chat(main, { timeout: style?.science ? left(12000, 30000) : 50000 });
+  if (probe) probe.draft = out;
   let raw = arr(JSON.parse(out).ideas);
   const own = `${topic}\n${said}`, used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
   // второй проход редактора; если нашлись повторы прошлых постов, ему отдаём время и при сверке фактов (сверке тогда остаётся меньше)
