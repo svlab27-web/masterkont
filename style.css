@@ -121,12 +121,20 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .stg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .stg .brv{flex:none;width:100%;height:auto;aspect-ratio:9/16}
 /* Пост для канала: кнопки оформления и предпросмотр как в Telegram, плашки в цвете канала (--acc) */
-.fmtbar{display:flex;gap:8px;margin:0;padding:8px 0;position:sticky;top:var(--hh,56px);z-index:4;background:#fff}.fmtbar .btn{flex:1;padding:9px 6px;font-size:14px;margin:0}
+.fmtbar{display:flex;gap:6px;margin:0;padding:8px 0;position:sticky;top:var(--hh,56px);z-index:4;background:#fff}
+.fmtbar .btn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;font-size:12px;line-height:1.1;margin:0;white-space:nowrap}
+.fmtbar .fi{font-size:17px;line-height:20px;height:20px;font-style:normal}.fmtbar .fi small{font-size:11px;margin-left:1px}
+.fmtbar .fi .sp{font-style:normal;font-size:13px;padding:0 3px;border-radius:4px;background:repeating-linear-gradient(135deg,#C9CED8 0 2px,#E9ECF1 2px 4px)}
 .fmtbar .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .ped{min-height:240px;outline:none;position:relative;cursor:text;-webkit-user-select:text;user-select:text}
 .ped:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#368AD1) 45%,transparent)}
 .ped.blank::before{content:attr(data-ph);position:absolute;left:12px;right:12px;top:10px;color:#8A94A6;pointer-events:none}
-.tgmsg.ped a{pointer-events:auto;cursor:pointer;text-decoration:underline}
+.tgmsg.ped a{pointer-events:auto;cursor:pointer;text-decoration:none;border-bottom:1px solid currentColor}
+/* спойлер: в канале слова скрыты, здесь видны на полосатом фоне; линия прозрачная, но по ней браузер знает, что спойлер уже стоит */
+.tgmsg u{text-decoration-line:underline;text-decoration-color:transparent;background:repeating-linear-gradient(135deg,#D5D9E1 0 3px,#EDEFF3 3px 6px);border-radius:4px;padding:0 1px}
+/* свёрнутая плашка: в канале видны первые строки и стрелка, здесь видна вся и помечена */
+.tgmsg blockquote.exp{position:relative;padding-bottom:20px}
+.tgmsg blockquote.exp::after{content:'▾ свёрнута';position:absolute;right:8px;bottom:3px;font-size:11px;line-height:14px;color:color-mix(in srgb,var(--acc) 75%,#000);pointer-events:none}
 .lnk{background:var(--soft);border-radius:12px;padding:12px;margin:0 0 10px}.lnk input{width:100%}
 .lnkrow{display:flex;gap:8px;margin-top:8px}.lnkrow .btn{flex:1;margin:0;padding:10px 6px}.lnkhelp{font-size:13px;margin:6px 0 0}
 .fmth{font-size:13px;margin-top:4px}

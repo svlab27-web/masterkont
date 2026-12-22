@@ -1,19 +1,25 @@
-// Редактор поста «как в канале»: человек видит жирный, плашки и ссылки сразу, без звёздочек и знаков «>».
-// Внутри пост хранится той же простой разметкой, что и раньше (tgfmt.js): **жирный**, строка с «> » это плашка,
-// [слова](https://адрес) это ссылка. edHtml() превращает разметку в содержимое редактора, edMark() обратно.
-// В редакторе каждая строка поста это свой <div>, строки плашки лежат внутри <blockquote>.
+// Редактор поста «как в канале»: человек видит жирный, плашки, спойлеры и ссылки сразу, без звёздочек и знаков «>».
+// Внутри пост хранится той же простой разметкой, что и раньше (tgfmt.js): **жирный**, ||спойлер||, строка с «> » это плашка,
+// строка с «>> » это свёрнутая плашка, [слова](https://адрес) это ссылка. edHtml() превращает разметку в содержимое редактора, edMark() обратно.
+// В редакторе каждая строка поста это свой <div>, строки плашки лежат внутри <blockquote> (свёрнутой: <blockquote class="exp">).
+// Спойлер в редакторе это <u>: его ставит и снимает сам браузер (execCommand), как жирный, в том числе на несколько строк.
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g, BOLD = /\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, QUOTE = /^[ \t]*>[ \t]?/;
-const inl = s => esc(s).replace(LINK, (_, t, u) => `<a href="${u}">${t}</a>`).replace(BOLD, '<b>$1</b>').replace(/\*\*/g, '');
+const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g, BOLD = /\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, SPOIL = /\|\|[ \t]*([^|]+?)[ \t]*\|\|/g;
+const QUOTE = /^[ \t]*>[ \t]?/, FOLD = /^[ \t]*>>[ \t]?/, ANYQ = /^[ \t]*>>?[ \t]?/;
+const kindOf = l => FOLD.test(l) ? 'x' : QUOTE.test(l) ? 'q' : '';
+const PRE = { x: '>> ', q: '> ' };
+const inl = s => esc(s).replace(LINK, (_, t, u) => `<a href="${u}">${t}</a>`).replace(BOLD, '<b>$1</b>').replace(/\*\*/g, '').replace(SPOIL, '<u>$1</u>').replace(/\|\|/g, '');
+// жирный и спойлер через перенос строки режем на куски по строкам: у каждой строки свой <div>
+const perLine = (re, m) => s => s.replace(re, (_, w) => `${m}${w.replace(/[ \t]*\n[ \t]*/g, `${m}\n${m}`)}${m}`);
 
 // Разметка → HTML редактора. Жирный через перенос строки режем на куски по строкам, у каждой строки свой <div>.
 export function edHtml(src) {
   const lines = String(src ?? '').replace(/\r/g, '').split(/(\n[ \t]*\n)/)
-    .map((p, i) => i % 2 ? p : p.replace(/\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, (_, w) => `**${w.replace(/[ \t]*\n[ \t]*/g, '**\n**')}**`)).join('').split('\n');
-  let html = '', q = false;
+    .map((p, i) => i % 2 ? p : perLine(SPOIL, '||')(perLine(BOLD, '**')(p))).join('').split('\n');
+  let html = '', q = '';
   for (const l of lines) {
-    const isQ = QUOTE.test(l), t = isQ ? l.replace(QUOTE, '') : l;
-    if (isQ !== q) { html += isQ ? '<blockquote>' : '</blockquote>'; q = isQ; }
+    const k = kindOf(l), t = k ? l.replace(ANYQ, '') : l;
+    if (k !== q) { html += (q ? '</blockquote>' : '') + (k ? `<blockquote${k === 'x' ? ' class="exp"' : ''}>` : ''); q = k; }
     html += `<div>${inl(t) || '<br>'}</div>`;
   }
   return html + (q ? '</blockquote>' : '');
@@ -38,7 +44,7 @@ export function edMark(root, marks = []) {
         if (i) { ensure(st.q); end(); }
         const l = (p || marks.some(m => m?.node === n)) ? ensure(st.q) : null;
         marks.forEach((m, k) => { if (m?.node === n && at[k] === null && m.off >= base && m.off <= base + p.length) at[k] = { line: out.indexOf(l), col: l.len + m.off - base }; });
-        if (p) { l.runs.push({ t: p, b: st.b, h: st.h }); l.len += p.length; }
+        if (p) { l.runs.push({ t: p, b: st.b, h: st.h, s: st.s }); l.len += p.length; }
         base += p.length + 1;
       });
       return;
@@ -48,8 +54,10 @@ export function edMark(root, marks = []) {
     if (tag === 'BR') { ensure(st.q); end(); return; }
     if (tag === 'B' || tag === 'STRONG') s.b = true;
     const fw = n.style?.fontWeight; if (fw) s.b = BOLDW.has(fw);
+    if (tag === 'U' || tag === 'TG-SPOILER' || n.classList?.contains('tg-spoiler')) s.s = true;
+    const td = n.style?.textDecorationLine || n.style?.textDecoration; if (td) s.s = /underline/.test(td);
     if (tag === 'A' && okUrl(n.getAttribute('href'))) s.h = n.getAttribute('href');
-    if (tag === 'BLOCKQUOTE') s.q = true;
+    if (tag === 'BLOCKQUOTE') s.q = n.classList.contains('exp') ? 'x' : 'q';
     const block = BLOCK.has(tag) && n !== root;
     if (block && cur && cur.len) end();
     const kids = [...n.childNodes];
@@ -57,23 +65,28 @@ export function edMark(root, marks = []) {
     hit(n, kids.length);
     if (block) { if (pend.length) ensure(s.q); end(); }
   };
-  walk(root, { q: false, b: false, h: '' });
-  if (pend.length) { if (!out.length) out.push({ q: false, runs: [], len: 0 }); const l = out.at(-1); while (pend.length) at[pend.pop()] = { line: out.length - 1, col: l.len }; }
+  walk(root, { q: '', b: false, h: '', s: false });
+  if (pend.length) { if (!out.length) out.push({ q: '', runs: [], len: 0 }); const l = out.at(-1); while (pend.length) at[pend.pop()] = { line: out.length - 1, col: l.len }; }
   const lines = out.map(l => {
-    const rs = []; for (const r of l.runs) { const p = rs.at(-1); if (p && p.b === r.b && p.h === r.h) p.t += r.t; else rs.push({ ...r }); }
-    const s = rs.map(r => {
+    const rs = []; for (const r of l.runs) { const p = rs.at(-1); if (p && p.b === r.b && p.h === r.h && p.s === r.s) p.t += r.t; else rs.push({ ...r }); }
+    // пробелы по краям выносим за знаки разметки: «** слово **» Telegram не поймёт
+    const wrap = (t, m) => { const x = /^(\s*)([\s\S]*?)(\s*)$/.exec(t); return x[2] ? `${x[1]}${m}${x[2]}${m}${x[3]}` : t; };
+    const gs = []; // соседние куски под одним спойлером идут одним ||…||, внутри может быть жирный и ссылка
+    for (const r of rs) {
       let t = r.h ? `[${r.t.trim() || r.t}](${r.h})` : r.t;
       if (r.h && r.t.trim() !== r.t) t = r.t.match(/^\s*/)[0] + t + r.t.match(/\s*$/)[0];
-      if (!r.b) return t;
-      const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(t); return m[2] ? `${m[1]}**${m[2]}**${m[3]}` : t;
-    }).join('');
-    return l.q ? `> ${s}` : s;
+      if (r.b) t = wrap(t, '**');
+      const g = gs.at(-1); if (g && g.s === r.s) g.t += t; else gs.push({ s: r.s, t });
+    }
+    const s = gs.map(g => g.s ? wrap(g.t, '||') : g.t).join('');
+    return l.q ? PRE[l.q] + s : s;
   });
   return { md: lines.join('\n').replace(/[ \t]+$/gm, '').replace(/\n+$/, ''), at };
 }
 
 // Строки редактора по порядку (после edHtml): прямые <div> и <div> внутри плашек.
 const lineEls = root => [...root.querySelectorAll(':scope > div, :scope > blockquote > div')];
+const elOf = n => n?.nodeType === 1 ? n : n?.parentElement;
 function pointAt(root, p) {
   const ls = lineEls(root); if (!ls.length) return { node: root, off: 0 };
   const el = ls[Math.min(p.line, ls.length - 1)], col = p.line >= ls.length ? Infinity : p.col;
@@ -83,8 +96,8 @@ function pointAt(root, p) {
 }
 const selMarks = () => { const s = getSelection(); return s.rangeCount ? [{ node: s.anchorNode, off: s.anchorOffset }, { node: s.focusNode, off: s.focusOffset }] : []; };
 
-// Подключить редактор. bar: панель кнопок, onChange(md) зовётся при каждой правке.
-export function edAttach(root, { bar, panel, onChange }) {
+// Подключить редактор. bar: панель кнопок, onChange(md) зовётся при каждой правке, hint(текст) показывает подсказку.
+export function edAttach(root, { bar, panel, onChange, hint = () => {} }) {
   let saved = null; // выделение в посте: кнопка «Ссылка» уводит фокус в поле адреса
   const inside = n => n && (n === root || root.contains(n));
   const md = () => edMark(root).md;
@@ -99,8 +112,8 @@ export function edAttach(root, { bar, panel, onChange }) {
   const state = () => {
     const s = getSelection(), n = s.anchorNode; if (!inside(n)) return;
     saved = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
-    const el = n.nodeType === 1 ? n : n.parentElement;
-    const on = { bold: document.queryCommandState('bold'), quote: !!el.closest('blockquote'), link: !!el.closest('a') };
+    const el = elOf(n);
+    const on = { bold: document.queryCommandState('bold'), quote: !!el.closest('blockquote:not(.exp)'), fold: !!el.closest('blockquote.exp'), spoiler: !!el.closest('u'), link: !!el.closest('a') };
     bar.querySelectorAll('[data-fmt]').forEach(b => { const v = on[b.dataset.fmt]; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
   };
   document.addEventListener('selectionchange', state);
@@ -109,17 +122,28 @@ export function edAttach(root, { bar, panel, onChange }) {
   bar.addEventListener('pointerdown', e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
   bar.addEventListener('mousedown', e => { if (e.target.closest('[data-fmt]')) e.preventDefault(); });
 
-  // плашка: строки, где стоит курсор или которые выделены; повторное нажатие снимает плашку
-  const quote = () => {
+  // плашка k = 'q' или свёрнутая плашка k = 'x': строки, где стоит курсор или которые выделены.
+  // Повторное нажатие снимает плашку, нажатие другой кнопки меняет обычную плашку на свёрнутую и обратно.
+  const quote = k => {
     root.focus(); const { md: text, at } = edMark(root, selMarks()); if (!at.length || !at[0]) return;
     const ls = text.split('\n'); while (ls.length <= Math.max(at[0].line, at[1]?.line ?? 0)) ls.push('');
     let a = Math.min(at[0].line, at[1].line), b = Math.max(at[0].line, at[1].line);
-    while (a < b && !ls[a].replace(QUOTE, '').trim()) a++; while (b > a && !ls[b].replace(QUOTE, '').trim()) b--;
-    const off = ls.slice(a, b + 1).every(l => QUOTE.test(l));
-    for (let i = a; i <= b; i++) ls[i] = off ? ls[i].replace(QUOTE, '') : '> ' + ls[i].replace(QUOTE, '');
+    while (a < b && !ls[a].replace(ANYQ, '').trim()) a++; while (b > a && !ls[b].replace(ANYQ, '').trim()) b--;
+    const off = ls.slice(a, b + 1).every(l => kindOf(l) === k);
+    for (let i = a; i <= b; i++) ls[i] = (off ? '' : PRE[k]) + ls[i].replace(ANYQ, '');
     redraw(ls.join('\n'), at); changed(); state();
   };
-  const cmd = { bold: () => { root.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand('bold'); changed(); state(); }, quote, link: () => openLink() };
+  // спойлер: выделенные слова прячутся; курсор внутри спойлера и нажатие снимает весь спойлер
+  const spoiler = () => {
+    root.focus(); const s = getSelection(); if (!s.rangeCount || !inside(s.anchorNode)) return;
+    if (s.isCollapsed) {
+      const u = elOf(s.anchorNode).closest('u'); if (!u || !inside(u)) return hint('Выдели слова, которые нужно спрятать, и нажми «Спойлер».');
+      const r = document.createRange(); r.selectNodeContents(u); s.removeAllRanges(); s.addRange(r);
+    }
+    document.execCommand('styleWithCSS', false, false); document.execCommand('underline');
+    const { md: text, at } = edMark(root, selMarks()); redraw(text, at); changed(); state();
+  };
+  const cmd = { bold: () => { root.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand('bold'); changed(); state(); }, quote: () => quote('q'), fold: () => quote('x'), spoiler, link: () => openLink() };
   bar.addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (b) cmd[b.dataset.fmt](); });
 
   // Enter на пустой последней строке плашки выводит из плашки, как в Telegram
@@ -131,10 +155,10 @@ export function edAttach(root, { bar, panel, onChange }) {
     if (ls[i] !== undefined) ls[i] = ''; else ls.push('');
     redraw(ls.join('\n'), [{ line: i, col: 0 }]); changed();
   });
-  // вставка: только текст; если в нём уже есть разметка (**, >, [слова](адрес)), она сразу оформится
+  // вставка: только текст; если в нём уже есть разметка (**, ||, >, >>, [слова](адрес)), она сразу оформится
   root.addEventListener('paste', e => {
     const t = e.clipboardData?.getData('text/plain'); if (t == null) return; e.preventDefault();
-    if (!/\n|\*\*|\]\(https?:|^\s*>/.test(t)) { document.execCommand('insertText', false, t); return; }
+    if (!/\n|\*\*|\|\||\]\(https?:|^\s*>/.test(t)) { document.execCommand('insertText', false, t); return; }
     document.execCommand('insertHTML', false, edHtml(t));
     const { md: text, at } = edMark(root, selMarks()); redraw(text, at); changed();
   });

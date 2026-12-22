@@ -55,3 +55,10 @@ test('«берегите себя» остаётся, если это любим
   const [x] = await askAI({ mode: 'post', topic: 'сон', style: { address: 'вы', words: 'берите на заметку, берегите себя' } }); globalThis.fetch = save;
   assert.ok(x.post.endsWith('берегите себя.'), x.post);
 });
+test('спойлер и свёрнутая плашка из ответа ИИ остаются в посте, в задании о них сказано', async () => {
+  const save = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Кофе', hook: 'Кофе не еда', post: 'А оно нам надо? ||Нет 😅||\n\n>> Что съесть до кофе:\n>> яйцо\n>> творог\n>> сыр\n\n> ❶ **Почему трясёт?**', cta: 'Пьёшь кофе натощак?' }] }) } }] }));
+  const [x] = await askAI({ mode: 'post', topic: 'кофе' }); globalThis.fetch = save;
+  assert.equal(x.post, 'А оно нам надо? ||Нет 😅||\n\n>> Что съесть до кофе:\n>> яйцо\n>> творог\n>> сыр\n\n> ❶ **Почему трясёт?**');
+  for (const w of ['Спойлер ||…||', 'Свёрнутая плашка', '«>> »']) assert.ok(PROMPT.includes(w), w);
+});

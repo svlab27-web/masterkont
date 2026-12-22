@@ -137,3 +137,27 @@ test('незакрытые звёздочки в одном абзаце не д
   assert.equal(tgHtml('**начало без конца\n\nобычный **жирный** текст'), 'начало без конца\n\nобычный <b>жирный</b> текст');
   assert.equal(tgMarked('** только звёздочки'), true);
 });
+test('спойлер и свёрнутая плашка: HTML для Telegram, видимый текст без знаков', () => {
+  const src = '**Кофе натощак**\n\nА оно нам надо? ||Нет 😅||\n\n>> Что съесть до кофе:\n>> яйцо\n>> ложку творога\n> ❶ **Почему трясёт?**\n\n||**Сначала белок,\nпотом кофе**||';
+  const h = tgHtml(src);
+  assert.ok(h.includes('А оно нам надо? <tg-spoiler>Нет 😅</tg-spoiler>'), h);
+  assert.ok(h.includes('<blockquote expandable>Что съесть до кофе:\nяйцо\nложку творога</blockquote>\n<blockquote>❶ <b>Почему трясёт?</b></blockquote>'), 'свёрнутая и обычная плашки идут разными плашками');
+  assert.ok(h.includes('<tg-spoiler><b>Сначала белок,\nпотом кофе</b></tg-spoiler>'), 'спойлер с жирным через перенос строки');
+  const p = tgPlain(src);
+  assert.ok(!p.includes('||') && !/^>/m.test(p) && p.includes('А оно нам надо? Нет 😅') && p.includes('Что съесть до кофе:\nяйцо'));
+  assert.equal(tgMarked('ответ ||Нет||'), true); assert.equal(tgMarked('>> плашка'), true);
+  assert.equal(tgHtml('или || без пары'), 'или  без пары', 'знаки спойлера без пары не видны');
+});
+test('перепутанное оформление: Telegram получает правильный HTML, ломается только этот абзац', () => {
+  const h = tgHtml('**а ||б** в||\n\nдальше ||спойлер|| и **жирный**\n\n[ссылка **на](https://x.kz) сайт**');
+  assert.ok(h.startsWith('<b>а б</b> в\n\n'), 'в перепутанном абзаце спойлер снят, жирный остался');
+  assert.ok(h.includes('дальше <tg-spoiler>спойлер</tg-spoiler> и <b>жирный</b>'), 'соседний абзац не тронут');
+  assert.ok(h.endsWith('<a href="https://x.kz">ссылка на</a> сайт'), 'жирный поперёк ссылки снят, ссылка осталась');
+});
+test('пост со спойлером и свёрнутой плашкой уходит в канал с оформлением', async () => {
+  tgCalls = [];
+  const text = 'Ответ: ||нет||\n\n>> Список\n>> раз\n>> два';
+  assert.equal((await call(mini, { act: 'text', to: 'channel', text, init: own })).code, 200);
+  const m = tgCalls.find(c => c.method === 'sendMessage');
+  assert.equal(m.body.parse_mode, 'HTML'); assert.equal(m.body.text, 'Ответ: <tg-spoiler>нет</tg-spoiler>\n\n<blockquote expandable>Список\nраз\nдва</blockquote>');
+});
