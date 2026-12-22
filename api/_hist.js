@@ -23,14 +23,17 @@ export function alike(a, b) {
   return n / Math.min(sa.size, sb.size) >= 0.6;
 }
 
-// Обороты, которые уже были в прошлых постах: три слова подряд (хотя бы два длиннее двух букв).
-// Слова из мыслей автора, темы и любимых слов (own) повтором не считаются: это его материал.
-const tri = w => w.filter(x => x.length > 2).length >= 2;
-const grams = t => { const w = toks(t), out = new Set(); for (let i = 0; i + 3 <= w.length; i++) { const g = w.slice(i, i + 3); if (tri(g)) out.add(g.join(' ')); } return out; };
+// Обороты, которые уже были в прошлых постах: четыре слова подряд (хотя бы два длиннее двух букв).
+// Три слова подряд не считаем: в постах на одну тему «тяга к сладкому» и «к вечеру мы» повторяются сами собой.
+// Обороты из слов мыслей автора и темы (own) повтором не считаются: это его материал.
+const N = 4, tri = w => w.filter(x => x.length > 2).length >= 2;
+const grams = t => { const w = toks(t), out = new Set(); for (let i = 0; i + N <= w.length; i++) { const g = w.slice(i, i + N); if (tri(g)) out.add(g.join(' ')); } return out; };
 export function repeats(post, recent = [], own = '') {
   const old = new Set(); for (const r of recent) for (const g of grams(`${r?.hook || ''}\n${r?.text || ''}`)) old.add(g);
-  const mine = grams(own), w = toks(post), hit = w.map(() => false);
-  for (let i = 0; i + 3 <= w.length; i++) { const g = w.slice(i, i + 3); if (tri(g) && old.has(g.join(' ')) && !mine.has(g.join(' '))) hit[i] = hit[i + 1] = hit[i + 2] = true; }
+  // оборот из слов темы и мыслей автора («тянет на сладкое к…») не повтор: все его значимые слова есть у автора
+  const mine = new Set(toks(own).filter(x => x.length > 2).map(stem)), theirs = g => g.filter(x => x.length > 2).every(x => mine.has(stem(x)));
+  const w = toks(post), hit = w.map(() => false);
+  for (let i = 0; i + N <= w.length; i++) { const g = w.slice(i, i + N); if (tri(g) && old.has(g.join(' ')) && !theirs(g)) for (let k = i; k < i + N; k++) hit[k] = true; }
   const out = [];
   for (let i = 0; i < w.length;) { if (!hit[i]) { i++; continue; } let j = i; while (j < w.length && hit[j]) j++; out.push(w.slice(i, j).join(' ')); i = j; }
   return [...new Set(out)].slice(0, 8);
