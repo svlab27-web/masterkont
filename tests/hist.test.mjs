@@ -55,7 +55,7 @@ test('пост: угол и прошлые посты в задании, пох�
   const user = seen[0][1].content;
   assert.ok(user.includes('Угол поста «Миф и правда»') && user.includes('<прошлые посты>') && user.includes('Полчаса прогулки перед сном'), user);
   const edit = seen[1][0].content;
-  assert.ok(edit.includes('9. Однотипность') && edit.includes('похожа на первую строку прошлого поста') && edit.includes('Строка «А оно нам надо? Нет.» повторяет прошлый пост'), edit);
+  assert.ok(edit.includes('13. Однотипность') && edit.includes('похожа на первую строку прошлого поста') && edit.includes('Строка «А оно нам надо? Нет.» повторяет прошлый пост'), edit);
   assert.equal(x.hook, '🌙 «Без таблетки не усну», а тело уже готово', 'первая похожая строка из трёх пропущена');
   assert.ok(x.post.includes('Зачем нам это? Совсем не нужно.') && !x.post.includes('А оно нам надо'), x.post);
   assert.ok(seen[3][1].content.includes('<строки>\nА оно нам надо? Нет.\n</строки>'));
