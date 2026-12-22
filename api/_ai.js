@@ -6,6 +6,7 @@ import { readJSON, stylePath, owners } from './_tg.js';
 import { numberQuotes, noNumbers } from '../tgfmt.js';
 import { ANGLES } from '../angles.js';
 import { alike, postIssues, pastBlock, repeatLines, repeats } from './_hist.js';
+import { claude, claudeModel, claudeWhy, USER_AI } from './_claude.js';
 
 export const FORMATS = ['steps', 'errors', 'myth', 'story', 'answer', 'before'];
 // ideas: 4 идеи под блог; text: один текст для слайдов; scenario: один сценарий по кадрам; post: один пост для канала.
@@ -262,13 +263,30 @@ export const TRY = new AsyncLocalStorage();
 // sub: конкретная бесплатная модель Gemini для пробы (бесплатные бывают перегружены, тогда пробуем другую)
 export const GEMINIS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
 export const TEXT_MODELS = {
+  claude: () => ({ key: USER_AI.getStore()?.key || process.env.ANTHROPIC_API_KEY, model: claudeModel() }),
   deepseek: () => ({ url: process.env.AI_URL || 'https://api.deepseek.com/chat/completions', key: process.env.AI_KEY, model: process.env.AI_MODEL || 'deepseek-flash' }),
   gemini: () => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_KEY, model: GEMINIS.includes(TRY.getStore()?.sub) ? TRY.getStore().sub : process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash' }),
   gpt: () => ({ url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_KEY, model: process.env.OPENAI_MODEL || 'gpt-6.2-sol' }),
 };
-export async function chat(messages, { json = true, max = 3000, temperature = 0.9, timeout = 50000, think = false } = {}) {
-  const which = TEXT_MODELS[TRY.getStore()?.model] ? TRY.getStore().model : 'deepseek', p = TEXT_MODELS[which]();
+// Кто пишет: модель пробы; иначе свой Claude пользователя, если он подключил ключ (USER_AI); иначе DeepSeek.
+// deep: главный текст, Claude над ним думает. Если свой Claude не ответил, тот же вызов делает DeepSeek, причина в USER_AI.fell.
+export async function chat(messages, { json = true, max = 3000, temperature = 0.9, timeout = 50000, think = false, deep = false } = {}) {
+  const u = USER_AI.getStore(), tried = TEXT_MODELS[TRY.getStore()?.model] ? TRY.getStore().model : '';
+  let which = tried || (u?.key && !u.fell ? 'claude' : 'deepseek'), p = TEXT_MODELS[which]();
   if (!p.key) throw fail(`nokey ${which}`);
+  if (which === 'claude') {
+    const t0 = Date.now();
+    try { const out = await claude(messages, { key: p.key, json, max, timeout, deep }); if (u && deep) u.by = 'claude'; return out; }
+    catch (e) {
+      const why = claudeWhy(e); console.error('claude fail', why, e.status || '', String(e.message || '').slice(0, 200));
+      if (u && !u.fell) u.fell = why;
+      // проба пишет только выбранной моделью; на DeepSeek уходим, только если осталось время
+      timeout -= Date.now() - t0;
+      if (tried || why === 'aislow' || timeout < 8000) throw e.code === 'ai' ? e : fail(`claude ${why}`);
+      which = 'deepseek'; p = TEXT_MODELS.deepseek();
+      if (!p.key) throw fail('nokey deepseek');
+    }
+  }
   const body = { model: p.model, ...(json ? { response_format: { type: 'json_object' } } : {}), messages };
   if (which === 'deepseek') Object.assign(body, { temperature, max_tokens: max, thinking: { type: think ? 'enabled' : 'disabled' } });
   // у Gemini 3 и GPT размышление не выключается и считается в длину ответа: даём запас
@@ -276,6 +294,7 @@ export async function chat(messages, { json = true, max = 3000, temperature = 0.
   else Object.assign(body, { max_completion_tokens: max + 6000, reasoning_effort: think ? 'medium' : 'low' });
   const r = await fetch(p.url, { method: 'POST', signal: AbortSignal.timeout(timeout), headers: { 'content-type': 'application/json', authorization: `Bearer ${p.key}` }, body: JSON.stringify(body) });
   if (!r.ok) { if (which !== 'deepseek') console.error('try', which, r.status, (await r.text().catch(() => '')).slice(0, 300)); throw fail(`status ${r.status}`); }
+  if (u && deep) u.by = which;
   return (await r.json()).choices[0].message.content;
 }
 
@@ -433,7 +452,9 @@ const WHAT = { text: undefined, scenario: 'строки сценария кор�
 export async function askAI({ mode, niche, topic, said, format, seen, style, angle, recent = [] } = {}) {
   if (!MODES.includes(mode)) mode = 'ideas';
   const one = mode !== 'ideas'; niche = clean(niche, 200); topic = clean(topic, 120); said = keepLines(said, 3000);
-  const t0 = Date.now(), left = (keep, most) => Math.max(8000, Math.min(most, 55000 - keep - (Date.now() - t0))); // у функции 60 с
+  // у функции ideas.js 120 с (vercel.json). DeepSeek укладывается в 60 с, как раньше; свой Claude думает дольше, ему вдвое больше времени.
+  const slow = !!USER_AI.getStore()?.key || TRY.getStore()?.model === 'claude', T = slow ? 2 : 1, BUD = slow ? 115000 : 55000;
+  const t0 = Date.now(), left = (keep, most) => Math.max(8000, Math.min(most * T, BUD - keep - (Date.now() - t0)));
   let found = [], fx = [];
   if (one && style?.science) { const q = await pubmedQuery(topic, said); if (q.length) found = await studies(q); fx = await facts(topic, said, found, left(30000, 22000)); }
   const lit = fx.length ? `\n<исследования>\n${fx.map(f => `[${f.pmid}] ${f.fact}`).join('\n')}\n</исследования>` : '';
@@ -455,15 +476,15 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   const sys = style?.address === 'вы' ? base.replace(/к (зрителю|читателю) обращаешься на «ты»\./, (_, w) => `к ${w} обращаешься на «вы»: все глаголы и местоимения к ${w} на «вы», ни одного «ты» («попробуйте», «у вас», а не «попробуй», «у тебя»).`) : base;
   const main = [{ role: 'system', content: sys + styleBlock(style) }, { role: 'user', content: `${ask}\n${data}` }], probe = TRY.getStore();
   if (probe) probe.prompt = main;
-  const out = await chat(main, { timeout: style?.science ? left(12000, 30000) : 50000 });
+  const out = await chat(main, { timeout: style?.science ? left(12000, 30000) : 50000 * T, deep: true });
   if (probe) probe.draft = out;
   let raw = arr(JSON.parse(out).ideas);
   const own = `${topic}\n${said}`, used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
   // второй проход редактора; если нашлись повторы прошлых постов, ему отдаём время и при сверке фактов (сверке тогда остаётся меньше)
   const fakes = mode === 'post' && raw[0] ? fakeAsks(`${raw[0].hook || ''}\n${raw[0].post || ''}`, own) : [];
-  const issues = mode === 'post' && raw[0] ? [...postIssues(raw[0], recent, own), ...fakes.map(s => `Строка «${s.slice(0, 160)}» выдаёт вопрос или письмо, которого нет в мыслях автора. Перепиши её без выдуманного человека («Частый вопрос: …», «Часто спрашивают…», «Многие замечают…»), смысл и оформление сохрани.`)] : [], rest = () => 55000 - (Date.now() - t0);
+  const issues = mode === 'post' && raw[0] ? [...postIssues(raw[0], recent, own), ...fakes.map(s => `Строка «${s.slice(0, 160)}» выдаёт вопрос или письмо, которого нет в мыслях автора. Перепиши её без выдуманного человека («Частый вопрос: …», «Часто спрашивают…», «Многие замечают…»), смысл и оформление сохрани.`)] : [], rest = () => BUD - (Date.now() - t0);
   const edited = mode === 'post' && !!raw[0] && rest() > (style?.science ? (issues.length ? 30000 : 40000) : 15000);
-  if (edited) raw = [await editPost(raw[0], said, style, Math.min(25000, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues)];
+  if (edited) raw = [await editPost(raw[0], said, style, Math.min(25000 * T, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues)];
   const fake = fakeIn(raw[0], own); raw = raw.map(x => unFakeIdea(x, own)); // выдуманный вопрос, который остался после редактора
   const ideas = raw.map(x => MAKE[mode](x || {}, picked(x || {}, found, fx), style))
     .filter(x => x.topic && (x.body || x.post) && (!x.shots || x.shots.length >= 4) && (!['story', 'before'].includes(x.format) || x.body.split('\n').filter(l => /…|\.\.\./.test(l)).length >= 3)) // история без многоточий значит выдуманные факты

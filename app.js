@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221612';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221612';
-import { listen, record, browserCanListen } from './voice.js?v=2612221612';
-import { NICHES, IDEAS } from './ideas.js?v=2612221612';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612221612';
-import { edAttach } from './postedit.js?v=2612221612';
-import { ANGLES } from './angles.js?v=2612221612';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221902';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221902';
+import { listen, record, browserCanListen } from './voice.js?v=2612221902';
+import { NICHES, IDEAS } from './ideas.js?v=2612221902';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612221902';
+import { edAttach } from './postedit.js?v=2612221902';
+import { ANGLES } from './angles.js?v=2612221902';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -348,12 +348,13 @@ const myEmoji = () => (`${T.st?.words || ''} ${T.st?.sample || ''} ${T.st?.tone 
 const ACC_HELP = 'Цвет плашек задаётся в самом Telegram: открой канал, нажми «Изменить», потом «Оформление» и выбери цвет. Для этого каналу нужен уровень бустов, Telegram подскажет, сколько не хватает.';
 const plen = () => { const e = $('#plen'), n = tgPlain(S.postText || '').length; if (e) { e.textContent = n > 4096 ? `Лишних знаков: ${n - 4096}. Telegram берёт до 4096.` : `${n} из 4096 знаков`; e.className = n > 4096 ? 'mut bad' : 'mut'; } };
 V.post = () => {
+  clLoad();
   const x = S.postX;
   app.innerHTML = `<p>Напишу пост для канала ${S.toneOn ? 'твоим языковым стилем' : 'живым языком. Чтобы он звучал как ты, настрой языковой стиль'}.</p>
   <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: детокс соками, что на самом деле" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
   <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}
   <label class="f">Угол</label>${sel([['auto', 'Подбери сам'], ...ANGLES], S.pAngle || 'auto', 'pAngle')}<p class="mut" style="margin-top:6px">С какой стороны зайти в тему. «Подбери сам» каждый раз берёт угол, которого не было в последних постах. Первые строки и обороты прошлых постов я не повторяю.</p>
-  <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>
+  <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>${byNote(x)}<div id="clbox">${clBox()}</div>
   <h2>${x ? 'Пост' : 'Свой пост'}</h2>${x?.angle && angleName(x.angle) ? `<p class="mut">Угол: ${angleName(x.angle)}.${x.past ? ` Сверил с прошлыми постами (${x.past}), чтобы не повторяться.` : ''}</p>` : ''}<p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
   <div class="fmtwrap"><div class="fmtbar" id="fbar">${FMT.map(([k, i, t, l]) => `<button type="button" class="btn alt" data-fmt="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="fi">${i}</span>${t}</button>`).join('')}</div><div id="ico" class="ico" hidden></div></div>
   <div id="lnk" class="lnk" hidden></div>
@@ -402,6 +403,44 @@ const cfBox = () => {
 const cfShow = () => { const b = $('#cfbox'); if (b) b.innerHTML = cfBox(); const l = $('#dleft'); if (l) l.textContent = DRW.own || DRW.left === null ? '' : `Сегодня осталось картинок: ${DRW.left}`; };
 async function imgCall(body) { try { return await (await fetch(API + '/api/img', { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) })).json(); } catch { return { error: 'net' }; } }
 async function cfLoad() { if (CF.tried) return; CF.tried = true; const d = await imgCall({ act: 'left' }); if (d.error) { CF.tried = false; return; } Object.assign(DRW, { own: !!d.own, left: d.left, ...(d.own ? {} : { day: d.day }) }); cfShow(); }
+// Свой Claude Sonnet для текстов: по умолчанию пишет бесплатный DeepSeek, свой ключ Anthropic оплачивает сам пользователь.
+const CL = { own: null, open: false, hand: false, busy: false, err: '', tried: false };
+const CL_ERR = { aitext: 'Скопирован не тот текст. Ключ Anthropic начинается с «sk-ant-». Скопируй ключ ещё раз и нажми «Ключ скопирован».', aibad: 'Anthropic не принял ключ. Создай новый ключ, скопируй его и нажми «Ключ скопирован».', ainet: 'Anthropic сейчас не отвечает. Попробуй через минуту.', setup: 'Подключение Claude ещё настраивается. Попробуй позже.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', net: 'Нет связи с сервером. Проверь интернет и попробуй ещё раз.' };
+// почему пост написал DeepSeek, хотя подключён свой Claude
+const FELL = { aibill: 'на балансе Anthropic кончились деньги. Пополни баланс, и Claude снова будет писать тексты.', aikey: 'Anthropic не принял твой ключ. Нажми «Отключить свой Claude» на экране поста и подключи Claude заново с новым ключом.', aibusy: 'Claude сейчас перегружен. Если нужен именно Claude, попробуй ещё раз чуть позже.', airefuse: 'Claude не стал писать на эту тему. Если нужен именно Claude, измени тему или формулировку.', aierr: 'Claude не ответил. Если нужен именно Claude, попробуй ещё раз.' };
+const fellText = f => `Пост написал DeepSeek: ${FELL[f] || FELL.aierr}`;
+const byNote = x => x?.fell ? `<p class="note warn" role="status">${esc(fellText(x.fell))}</p>` : x?.by === 'claude' ? '<p class="mut">Пост написал твой Claude Sonnet.</p>' : '';
+const clBox = () => {
+  if (CL.own) return `<div class="note">Тексты пишет твой Claude Sonnet.<br><button class="lnk" data-act="clOff" style="margin:8px 0 0;padding:0;background:none">Отключить свой Claude</button></div>`;
+  if (CL.own === null) return '';
+  const err = CL.err ? `<p class="note warn" role="alert">${esc(CL.err)}</p>` : '';
+  if (CL.busy) return '<p class="note" role="status">Проверяю ключ в Anthropic…</p>';
+  const hand = CL.hand ? `<p>Телефон не дал Мастерконту прочитать скопированное. Вставь ключ в поле ниже: нажми на поле, подержи палец, выбери «Вставить» и нажми «Подключить».</p>
+    <input type="password" id="clin" autocomplete="off" aria-label="Ключ Anthropic"><button class="btn wide" data-act="clSend">Подключить</button>` : '';
+  if (!CL.open) return `<div class="note"><b>Тексты лучше со своим Claude</b><p style="margin:6px 0 8px">Сейчас тексты пишет бесплатный ИИ DeepSeek. Можно подключить свой Claude Sonnet: он пишет живее. Платишь сам, и не нам, а компании Anthropic, которая делает Claude: примерно 10–15 центов за пост.</p>
+    <button class="btn alt wide" data-act="clOpen">Подключить свой Claude</button></div>`;
+  return `<div class="note">${err}<b>Подключить свой Claude</b>
+    <p style="margin:8px 0 4px"><b>1.</b> Зарегистрируйся на платформе Claude для разработчиков: нужна только почта, её придётся подтвердить.</p>
+    <button class="btn alt wide" data-act="openext" data-v="https://platform.claude.com/">Открыть платформу Claude</button>
+    <p style="margin:12px 0 4px"><b>2.</b> Пополни баланс на сумму от 5 $. Если баланс пустой, Claude писать не будет.</p>
+    <button class="btn alt wide" data-act="openext" data-v="https://platform.claude.com/spending/billing">Открыть оплату</button>
+    <p style="margin:12px 0 4px"><b>3.</b> Создай ключ (длинный набор знаков, как пароль для Мастерконта): назови его «Мастерконт» и скопируй.</p>
+    <button class="btn alt wide" data-act="openext" data-v="https://platform.claude.com/keys/api-keys">Открыть ключи</button>
+    <p style="margin:12px 0 4px"><b>4.</b> Вернись сюда и нажми «Ключ скопирован».</p>
+    ${hand || '<button class="btn wide" data-act="clPaste">Ключ скопирован</button>'}
+    <p class="mut" style="margin:10px 0 0">Мастерконт хранит ключ в зашифрованном виде и использует только для текстов. Если на балансе кончатся деньги, тексты снова будет писать DeepSeek, и Мастерконт об этом скажет. Отключить Claude можно в любой момент.</p></div>`;
+};
+const clShow = () => { const b = $('#clbox'); if (b) b.innerHTML = clBox(); };
+async function aiCall(body) { try { return await (await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) })).json(); } catch { return { error: 'net' }; } }
+async function clLoad() { if (CL.tried) return; CL.tried = true; const d = await aiCall({ act: 'ai' }); if (d.error) { CL.tried = false; return; } CL.own = !!d.own; clShow(); }
+async function clSend(t) {
+  if (!/^sk-ant-[\w-]{20,300}$/.test(t)) { CL.err = CL_ERR.aitext; return clShow(); }
+  CL.busy = true; CL.err = ''; clShow();
+  const d = await aiCall({ act: 'aiconnect', key: t });
+  CL.busy = false;
+  if (d.error) { CL.err = CL_ERR[d.error] || 'Не получилось подключить. Попробуй ещё раз.'; return clShow(); }
+  Object.assign(CL, { own: true, open: false, hand: false, err: '' }); clShow(); toast('Claude подключён. Следующий текст напишет он.');
+}
 let COVER = ''; // обложка поста: картинка над текстом в канале
 const drawRes = () => DRW.img ? `<figure class="drw"><img src="${DRW.img}" alt="${esc(DRW.alt)}"><figcaption class="mut">${esc(DRW.alt)}</figcaption></figure>
   <button class="btn alt wide" data-act="draw">Ещё вариант</button>
@@ -579,7 +618,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612221612');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612221902');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -742,9 +781,9 @@ async function useIdea(x, ask = true) {
   Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [] }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
-const AI_ERR = { changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Общий запас картинок на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать сейчас, подключи свой Cloudflare ниже.', myquota: 'Запас твоего Cloudflare на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать больше, включи в Cloudflare платный тариф Workers Paid.', mykey: 'Твой Cloudflare не принял ключ. Отключи свой Cloudflare ниже и подключи заново.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
+const AI_ERR = { aislow: 'Твой Claude не успел написать текст. Попробуй ещё раз.', changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Общий запас картинок на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать сейчас, подключи свой Cloudflare ниже.', myquota: 'Запас твоего Cloudflare на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать больше, включи в Cloudflare платный тариф Workers Paid.', mykey: 'Твой Cloudflare не принял ключ. Отключи свой Cloudflare ниже и подключи заново.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
 const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
-let asking = false;
+let asking = false, lastAI = {};
 // Подключение своего Cloudflare: сначала ключ, потом, если Cloudflare не показал аккаунт, номер аккаунта.
 async function cfSend(t) {
   const acc = CF.step === 'acc';
@@ -759,9 +798,10 @@ async function cfSend(t) {
   cfShow(); toast('Cloudflare подключён. Картинки рисуются из твоего запаса.');
 }
 async function ask(body, wait, url = AI, where = '#aiBox') {
-  if (asking) return null; asking = true; const box = $(where); if (wait) box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
+  if (asking) return null; asking = true; const box = $(where); if (wait) box.innerHTML = `<p class="note" role="status">${wait} ${CL.own && url === AI ? 'Claude думает дольше, обычно до двух минут.' : 'Обычно это занимает меньше минуты.'}</p>`;
   let d; try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
-  asking = false; if (!$(where)) return null; box.innerHTML = ''; if (!d.error) return url === AI && d.ideas ? d.ideas : d;
+  asking = false; if (url === AI && !d.error) { lastAI = { by: d.by, fell: d.fell }; if (d.fell && body.mode !== 'post') toast(fellText(d.fell).replace('Пост написал', 'Текст написал')); }
+  if (!$(where)) return null; box.innerHTML = ''; if (!d.error) return url === AI && d.ideas ? d.ideas : d;
   if (d.error === 'access') { noAccess = true; box.innerHTML = accessNote(); return null; }
   box.innerHTML = d.error === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>` : `<p class="note warn">${AI_ERR[d.error] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
   return null;
@@ -926,7 +966,7 @@ const A = {
     if (!S.pTopic?.trim()) return toast('Сначала напиши тему');
     if ((S.postText || '').trim() && S.postText !== S.postJoined && !(await sure('Заменить пост? Твои правки в нём пропадут.'))) return;
     const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog, angle: S.pAngle || 'auto' }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
-    S.postX = x; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    S.postX = { ...x, by: lastAI.by, fell: lastAI.fell }; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   },
   async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('#ped'); t.focus(); getSelection().selectAllChildren(t); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
   postMe: () => sendPost(false), postChan: () => sendPost(true),
@@ -943,6 +983,20 @@ const A = {
     if (!m) return toast('Не получилось добавить картинку. Попробуй ещё раз.');
     media.push(m); touch(); if (m.file) keepFile(m.id, m.file); m.file = null;
     toast('Картинка в «Фото и видео», последней'); go('media');
+  },
+  clOpen() { CL.open = true; CL.err = ''; clShow(); },
+  // «Ключ скопирован»: как у Cloudflare, читаем буфер и сразу очищаем его; если телефон не даёт прочитать, показываем поле
+  async clPaste() {
+    let t = ''; try { t = (await navigator.clipboard.readText()).trim(); } catch {}
+    if (!t) { CL.hand = true; CL.err = ''; clShow(); return $('#clin')?.focus(); }
+    navigator.clipboard.writeText('').catch(() => {});
+    clSend(t);
+  },
+  clSend() { const i = $('#clin'), t = (i?.value || '').trim(); if (i) i.value = ''; if (!t) return toast('Вставь скопированное в поле'); clSend(t); },
+  async clOff() {
+    if (!(await sure('Отключить свой Claude? Тексты снова будет писать бесплатный DeepSeek.'))) return;
+    const d = await aiCall({ act: 'aidisconnect' }); if (d.error) return toast('Не получилось отключить. Попробуй ещё раз.');
+    Object.assign(CL, { own: false, open: false, hand: false, err: '' }); clShow(); toast('Свой Claude отключён');
   },
   cfOpen() { CF.open = true; CF.err = ''; cfShow(); },
   cfReset() { Object.assign(CF, { step: '', hand: false, tok: '', err: '' }); cfShow(); },
@@ -1014,7 +1068,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612221612'), TP = () => import('./talkplay.js?v=2612221612');
+const TK = () => import('./talk.js?v=2612221902'), TP = () => import('./talkplay.js?v=2612221902');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {

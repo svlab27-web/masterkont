@@ -1,9 +1,10 @@
 // Серверная функция (Vercel): просит ИИ придумать идеи, текст для слайдов, сценарий ролика или пост языковым стилем автора. Ключ живёт только на сервере.
 // Переменные окружения: AI_KEY, MK_CODE (код доступа), по желанию AI_URL и AI_MODEL.
 import { askAI, loadStyle, MODES, tidyPost, TRY, TEXT_MODELS, chat } from './_ai.js';
-import { who, whyNot, owners } from './_tg.js';
+import { who, whyNot, owners, writeJSON, remove } from './_tg.js';
+import { USER_AI, ownKey, checkKey, seal, aiPath, KEY_RE } from './_claude.js';
 import { loadHist, saveHist } from './_hist.js';
-const ORIGIN = 'https://svlab27-web.github.io', HOUR = 40, hits = [];
+const ORIGIN = 'https://svlab27-web.github.io', HOUR = 40, hits = [], keyHits = [];
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', ORIGIN); res.setHeader('Vary', 'Origin');
@@ -19,6 +20,24 @@ export default async function handler(req, res) {
   // Без mode, как раньше, это ideas.
   // fmt: оформить готовый текст поста text (жирный, плашки, абзацы), слова автора не меняются.
   const b = req.body && typeof req.body === 'object' ? req.body : {}, mode = b.mode || 'ideas';
+  const store = !!(process.env.BLOB_READ_WRITE_TOKEN || globalThis.__mkBlob);
+  // Свой Claude Sonnet для текстов: {act:'ai'} → {own}; {act:'aiconnect', key} → {own:true} или ошибка aitext/aibad/ainet; {act:'aidisconnect'} → {own:false}.
+  // Ключ проверяем у Anthropic (список моделей, денег не тратит) и только потом сохраняем зашифрованным; в журнал ключ не пишем.
+  if (['ai', 'aiconnect', 'aidisconnect'].includes(b.act)) {
+    if (!store || !process.env.BOT_TOKEN) return no(503, 'setup');
+    if (b.act === 'ai') return res.status(200).json({ own: !!(await ownKey(uid)) });
+    if (b.act === 'aidisconnect') { await remove(aiPath(uid)); console.log('ai disconnect', uid); return res.status(200).json({ own: false }); }
+    const key = String(b.key ?? '').trim();
+    if (!KEY_RE.test(key)) return no(400, 'aitext');
+    const t = Date.now(); while (keyHits.length && t - keyHits[0] > 36e5) keyHits.shift();
+    if (keyHits.length >= 20) return no(429, 'limit'); keyHits.push(t);
+    const bad = await checkKey(key);
+    console.log('ai connect', uid, bad || 'ok');
+    if (bad) return no(bad === 'ainet' ? 502 : 400, bad);
+    try { await writeJSON(aiPath(uid), { k: seal(key), at: new Date().toISOString() }); }
+    catch (e) { console.error('ai connect save', e.message); return no(502, 'save'); }
+    return res.status(200).json({ own: true });
+  }
   if (mode !== 'fmt' && !MODES.includes(mode)) return no(400, 'mode');
   if (mode === 'fmt' ? !String(b.text ?? '').trim() : mode === 'ideas' ? !String(b.niche ?? '').trim() : !String(b.topic ?? '').trim()) return no(400, 'empty');
   if (mode === 'fmt' && String(b.text).length > 6000) return no(400, 'long');
@@ -35,19 +54,19 @@ export default async function handler(req, res) {
   if (test && Array.isArray(b.given)) {
     const given = b.given.filter(m => m && ['system', 'user'].includes(m.role) && typeof m.content === 'string').slice(0, 2), t0 = Date.now();
     if (given.length !== 2) return no(400, 'given');
-    try { const draft = await TRY.run({ model: b.model, sub: b.sub }, () => chat(given, { timeout: 55000 })); return res.status(200).json({ draft, model: b.model, sub: b.sub, ms: Date.now() - t0 }); }
+    try { const mine = { key: store ? await ownKey(uid) : '' }, draft = await USER_AI.run(mine, () => TRY.run({ model: b.model, sub: b.sub }, () => chat(given, { timeout: 100000, deep: true }))); return res.status(200).json({ draft, model: b.model, sub: b.sub, ms: Date.now() - t0 }); }
     catch (e) { console.error('try draft', b.model, e.message); return no(502, 'ai'); }
   }
   // angle: угол поста (angles.js) или auto. Для поста берём и прошлые посты, чтобы новый их не повторял, и запоминаем новый.
-  const store = !!(process.env.BLOB_READ_WRITE_TOKEN || globalThis.__mkBlob);
-  const [style, recent] = store ? await Promise.all([loadStyle(uid), mode === 'post' ? loadHist(uid) : []]) : [null, []];
+  // ctx: свой ключ Claude пользователя (если подключён), кто написал главный текст (by) и почему не Claude (fell)
+  const [style, recent, key] = store ? await Promise.all([loadStyle(uid), mode === 'post' ? loadHist(uid) : [], ownKey(uid)]) : [null, [], ''], ctx = { key };
   try {
-    const run = () => askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style, angle: b.angle, recent });
+    const run = () => USER_AI.run(ctx, () => askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style, angle: b.angle, recent }));
     const probe = test ? { model: b.model, sub: b.sub } : null, t0 = Date.now();
     const ideas = probe ? await TRY.run(probe, run) : await run();
     if (probe) return res.status(200).json({ ideas, model: b.model, prompt: probe.prompt, draft: probe.draft, ms: Date.now() - t0 });
     if (mode === 'post' && store) await saveHist(uid, ideas[0], recent);
-    return res.status(200).json({ ideas });
+    return res.status(200).json({ ideas, by: ctx.by || 'deepseek', ...(ctx.fell ? { fell: ctx.fell } : {}) });
   }
-  catch (e) { console.error('ai', e.name, e.message); return no(502, 'ai'); }
+  catch (e) { console.error('ai', e.name, e.message); return no(502, ctx.fell === 'aislow' ? 'aislow' : 'ai'); }
 }
