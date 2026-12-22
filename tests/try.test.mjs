@@ -60,3 +60,11 @@ test('пробу может только первый владелец; неиз
   assert.equal((await call({ mode: 'post', topic: 'сон', test: 1, model: 'llama' })).body.error, 'model');
   calls = []; await chat([{ role: 'user', content: 'JSON' }]); assert.ok(calls[0].url.includes('deepseek'), 'вне пробы chat идёт в DeepSeek');
 });
+
+test('проба Gemini: можно выбрать конкретную бесплатную модель, чужую нельзя', async () => {
+  const given = [{ role: 'system', content: 'Пиши пост. Верни JSON.' }, { role: 'user', content: 'Тема: сон' }];
+  calls = []; await call({ mode: 'post', topic: 'сон', test: 1, model: 'gemini', sub: 'gemini-helium', given });
+  assert.equal(calls[0].body.model, 'gemini-helium');
+  calls = []; await call({ mode: 'post', topic: 'сон', test: 1, model: 'gemini', sub: 'gemini-4-carbon', given });
+  assert.equal(calls[0].body.model, 'gemini-3.8-flash', 'платную модель не берём');
+});

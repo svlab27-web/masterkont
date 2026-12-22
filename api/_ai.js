@@ -259,9 +259,11 @@ const fail = why => Object.assign(new Error(why), { code: 'ai' });
 // TRY.run({model}, …): внутри все вызовы chat() уходят этой модели; в объект пробы askAI кладёт главное задание (prompt) и черновик (draft).
 // Без пробы всё как раньше: DeepSeek. Ключи: AI_KEY (DeepSeek), GEMINI_KEY (Google), OPENAI_KEY (OpenAI, по желанию).
 export const TRY = new AsyncLocalStorage();
+// sub: конкретная бесплатная модель Gemini для пробы (бесплатные бывают перегружены, тогда пробуем другую)
+export const GEMINIS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
 export const TEXT_MODELS = {
   deepseek: () => ({ url: process.env.AI_URL || 'https://api.deepseek.com/chat/completions', key: process.env.AI_KEY, model: process.env.AI_MODEL || 'deepseek-flash' }),
-  gemini: () => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_KEY, model: process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash' }),
+  gemini: () => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_KEY, model: GEMINIS.includes(TRY.getStore()?.sub) ? TRY.getStore().sub : process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash' }),
   gpt: () => ({ url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_KEY, model: process.env.OPENAI_MODEL || 'gpt-6.2-sol' }),
 };
 export async function chat(messages, { json = true, max = 3000, temperature = 0.9, timeout = 50000, think = false } = {}) {

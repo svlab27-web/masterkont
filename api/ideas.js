@@ -35,7 +35,7 @@ export default async function handler(req, res) {
   if (test && Array.isArray(b.given)) {
     const given = b.given.filter(m => m && ['system', 'user'].includes(m.role) && typeof m.content === 'string').slice(0, 2), t0 = Date.now();
     if (given.length !== 2) return no(400, 'given');
-    try { const draft = await TRY.run({ model: b.model }, () => chat(given, { timeout: 55000 })); return res.status(200).json({ draft, model: b.model, ms: Date.now() - t0 }); }
+    try { const draft = await TRY.run({ model: b.model, sub: b.sub }, () => chat(given, { timeout: 55000 })); return res.status(200).json({ draft, model: b.model, sub: b.sub, ms: Date.now() - t0 }); }
     catch (e) { console.error('try draft', b.model, e.message); return no(502, 'ai'); }
   }
   // angle: угол поста (angles.js) или auto. Для поста берём и прошлые посты, чтобы новый их не повторял, и запоминаем новый.
@@ -43,7 +43,7 @@ export default async function handler(req, res) {
   const [style, recent] = store ? await Promise.all([loadStyle(uid), mode === 'post' ? loadHist(uid) : []]) : [null, []];
   try {
     const run = () => askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style, angle: b.angle, recent });
-    const probe = test ? { model: b.model } : null, t0 = Date.now();
+    const probe = test ? { model: b.model, sub: b.sub } : null, t0 = Date.now();
     const ideas = probe ? await TRY.run(probe, run) : await run();
     if (probe) return res.status(200).json({ ideas, model: b.model, prompt: probe.prompt, draft: probe.draft, ms: Date.now() - t0 });
     if (mode === 'post' && store) await saveHist(uid, ideas[0], recent);
