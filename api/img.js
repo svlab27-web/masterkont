@@ -1,12 +1,12 @@
 // Картинка по описанию своими словами. Помощник (DeepSeek) переводит просьбу в подробное описание для художника по-английски
 // и добавляет правила (без надписей, без реальных людей и врачей, без «до и после»), рисует Cloudflare Workers AI:
-// модель FLUX.1 schnell из бесплатного дневного запаса Cloudflare (10 000 «нейронов» в день, это около сотни картинок).
+// основная модель FLUX.2 klein 4B (с 22.12, по итогам пробы пяти моделей), запасная FLUX.1 schnell: она рисует, если основная
+// дала сбой или не ответила вовремя. Обе из одного бесплатного дневного запаса Cloudflare (10 000 «нейронов», около 95 картинок klein 4B).
 // POST {act:'draw', q, kind:'photo'|'art'} → {img: 'data:image/jpeg;base64,…', alt, left}; {act:'left'} → {left, day}.
 // Переменные Vercel: CF_ACCOUNT_ID (номер аккаунта Cloudflare), CF_AI_TOKEN (ключ Workers AI), MK_IMG_DAY (лимит в день, по умолчанию 10).
 import { who, whyNot, owners, ORIGIN, readJSON, writeJSON } from './_tg.js';
 import { chat } from './_ai.js';
 
-const MODEL = process.env.CF_IMG_MODEL || '@cf/black-forest-labs/flux-1-schnell';
 const day = () => Math.max(1, Math.min(100, +process.env.MK_IMG_DAY || 10));
 const today = () => new Date(Date.now() + 5 * 36e5).toISOString().slice(0, 10); // счёт по времени Казахстана (UTC+5)
 const countPath = uid => `imgday/${uid}-${today()}.json`;
@@ -58,13 +58,17 @@ export const MODELS = {
   lucid: { id: '@cf/leonardo/lucid-origin', json: prompt => ({ prompt, width: 1024, height: 1024 }) },
 };
 
-export async function draw(prompt, key) {
+// CF_IMG_MODEL (необязательно): ключ из MODELS, чтобы сменить основную модель без правки кода.
+export const MAIN = () => MODELS[process.env.CF_IMG_MODEL] ? process.env.CF_IMG_MODEL : 'klein4';
+export const SPARE = 'schnell';
+
+export async function draw(prompt, key = MAIN(), ms = 25000) {
   const { CF_ACCOUNT_ID, CF_AI_TOKEN } = process.env, m = MODELS[key];
   const headers = { authorization: `Bearer ${CF_AI_TOKEN}` }; let body;
   if (m?.form) { body = new FormData(); body.set('prompt', prompt); body.set('width', '1024'); body.set('height', '1024'); } // FLUX.2 принимает только форму
-  else { headers['content-type'] = 'application/json'; body = JSON.stringify(m ? m.json(prompt) : { prompt, steps: 6 }); }
-  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${m?.id || MODEL}`, {
-    method: 'POST', headers, body, signal: AbortSignal.timeout(m ? 55000 : 45000),
+  else { headers['content-type'] = 'application/json'; body = JSON.stringify(m.json(prompt)); }
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${m.id}`, {
+    method: 'POST', headers, body, signal: AbortSignal.timeout(ms),
   });
   if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return Buffer.from(await r.arrayBuffer()).toString('base64'); // Phoenix отдаёт сам файл
   const d = await r.json().catch(() => ({}));
@@ -97,11 +101,17 @@ export default async function handler(req, res) {
   const n = test ? 0 : await used(); if (n >= day()) return no(429, 'day', { left: 0 });
   try {
     const given = test && typeof b.p === 'string' && b.p.trim().length > 10 ? b.p.trim().slice(0, 2000) : '';
-    const { prompt, alt } = given ? { prompt: given, alt: q } : await toPrompt(q, kind), t0 = Date.now(), img = await draw(prompt, test ? b.model : undefined);
+    const { prompt, alt } = given ? { prompt: given, alt: q } : await toPrompt(q, kind), t0 = Date.now();
+    let model = test && b.model ? b.model : MAIN(), img;
+    try { img = await draw(prompt, model, test ? 55000 : 25000); }
+    catch (e) { // запасная модель: только при сбое основной; если кончился общий запас или ключ неверный, запасная не поможет
+      if (test || model === SPARE || e.code === 'quota' || e.code === 'cfkey') throw e;
+      console.error('img main', model, e.code, e.message); model = SPARE; img = await draw(prompt, SPARE, 15000);
+    }
     if (!test) await writeJSON(countPath(uid), { n: n + 1 }, 3).catch(e => console.error('img count', e.message));
-    console.log('img', uid, kind, test ? `test ${b.model || 'default'} ${Date.now() - t0}ms` : n + 1, Math.round(img.length / 1024) + 'k');
+    console.log('img', uid, kind, model, test ? 'test' : n + 1, `${Date.now() - t0}ms`, Math.round(img.length / 1024) + 'k');
     const out = `data:image/${img.startsWith('iVBOR') ? 'png' : img.startsWith('UklGR') ? 'webp' : 'jpeg'};base64,${img}`;
-    if (test) return res.status(200).json({ img: out, alt, prompt, model: b.model || 'default', ms: Date.now() - t0 });
+    if (test) return res.status(200).json({ img: out, alt, prompt, model, ms: Date.now() - t0 });
     return res.status(200).json({ img: out, alt, left: Math.max(0, day() - n - 1) });
   } catch (e) {
     console.error('img', e.code, e.message);

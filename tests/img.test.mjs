@@ -25,8 +25,8 @@ test('рисует: описание по-английски с правилам
   calls = []; const r = await call({ act: 'draw', q: 'реалистичная картинка про сон', kind: 'photo' });
   assert.equal(r.code, 200); assert.equal(r.body.img, 'data:image/jpeg;base64,/9j/AAAA'); assert.equal(r.body.alt, 'Женщина спит в спальне'); assert.equal(r.body.left, 1);
   const c = calls.find(x => x.url.includes('cloudflare'));
-  assert.ok(c.url.endsWith('/accounts/acc1/ai/run/@cf/black-forest-labs/flux-1-schnell')); assert.equal(c.o.headers.authorization, 'Bearer cftok');
-  const p = JSON.parse(c.o.body).prompt; assert.ok(p.startsWith('A woman sleeping')); assert.ok(/editorial lifestyle photograph/.test(p) && /No text/.test(p));
+  assert.ok(c.url.endsWith('/accounts/acc1/ai/run/@cf/black-forest-labs/flux-2-klein-4b'), 'основная модель klein 4B'); assert.equal(c.o.headers.authorization, 'Bearer cftok');
+  assert.ok(c.o.body instanceof FormData); const p = c.o.body.get('prompt'); assert.ok(p.startsWith('A woman sleeping')); assert.ok(/editorial lifestyle photograph/.test(p) && /No text/.test(p));
   assert.ok(/надписей/.test(PROMPT) && /врачей/.test(PROMPT) && /до и после/.test(PROMPT));
   assert.ok(/warm light color palette/.test(p) && /no blue or teal tones/.test(p), 'тёплая светлая гамма в каждом описании');
 });
@@ -78,6 +78,22 @@ test('проба моделей: только с флагом test, своё о�
   assert.equal((await call({ act: 'draw', q: 'сон', test: 1, model: 'midjourney', p })).body.error, 'model');
   assert.equal((await call({ act: 'left' })).body.left, 2, 'проба не тратит дневной лимит');
   r = await call({ act: 'draw', q: 'сон', model: 'lucid', p }); c = seen.at(-1);
-  assert.ok(c.url.endsWith('flux-1-schnell'), 'без test модель не выбрать'); assert.equal(r.body.prompt, undefined);
+  assert.ok(c.url.endsWith('flux-2-klein-4b'), 'без test модель не выбрать'); assert.equal(r.body.prompt, undefined);
+  globalThis.fetch = save;
+});
+test('сбой основной модели: рисует запасная schnell; кончился запас: запасную не зовём', async () => {
+  store.clear(); const save = globalThis.fetch; let seen = [], klein = { status: 500, body: { success: false, errors: [{ message: 'internal' }] } };
+  globalThis.fetch = async (url, o = {}) => {
+    url = String(url); seen.push(url);
+    if (url.endsWith('flux-2-klein-4b')) return new Response(JSON.stringify(klein.body), { status: klein.status });
+    if (url.endsWith('flux-1-schnell')) return new Response(JSON.stringify({ success: true, result: { image: '/9j/SPARE' } }));
+    return save(url, o);
+  };
+  let r = await call({ act: 'draw', q: 'сон' });
+  assert.equal(r.code, 200); assert.equal(r.body.img, 'data:image/jpeg;base64,/9j/SPARE'); assert.ok(seen.some(u => u.endsWith('flux-1-schnell')));
+  assert.equal(r.body.left, 1, 'картинка от запасной считается как обычная');
+  klein = { status: 429, body: { success: false, errors: [{ code: 4006, message: 'you have used up your daily free allocation' }] } }; seen = [];
+  r = await call({ act: 'draw', q: 'сон' });
+  assert.equal(r.body.error, 'quota'); assert.ok(!seen.some(u => u.endsWith('flux-1-schnell')), 'запас общий, запасная не поможет');
   globalThis.fetch = save;
 });
