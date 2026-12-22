@@ -1,9 +1,9 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612220931';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612220931';
-import { listen, record, browserCanListen } from './voice.js?v=2612220931';
-import { NICHES, IDEAS } from './ideas.js?v=2612220931';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612220931';
-import { edAttach } from './postedit.js?v=2612220931';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612220944';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612220944';
+import { listen, record, browserCanListen } from './voice.js?v=2612220944';
+import { NICHES, IDEAS } from './ideas.js?v=2612220944';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612220944';
+import { edAttach } from './postedit.js?v=2612220944';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -339,7 +339,9 @@ const pacc = () => $('#ped')?.style.setProperty('--acc', accent());
 let ED = null; // редактор поста (postedit.js)
 const PH = 'Нажми «Написать пост» выше или вставь сюда свой текст.';
 // кнопки оформления: команда редактора, значок, подпись, полное название для экранного диктора
-const FMT = [['bold', '<b>Ж</b>', 'Жирный', 'Жирный'], ['quote', '❝', 'Плашка', 'Плашка'], ['fold', '❝<small>▾</small>', 'Свёрнутая', 'Свёрнутая плашка'], ['spoiler', '<i class="sp">аб</i>', 'Спойлер', 'Спойлер: скрыть слова'], ['link', '🔗', 'Ссылка', 'Ссылка']];
+const FMT = [['bold', '<b>Ж</b>', 'Жирный', 'Жирный'], ['quote', '❝', 'Плашка', 'Плашка'], ['fold', '❝<small>▾</small>', 'Свёрнутая', 'Свёрнутая плашка'], ['spoiler', '<i class="sp">аб</i>', 'Спойлер', 'Спойлер: скрыть слова'], ['link', '🔗', 'Ссылка', 'Ссылка'], ['icons', '☕', 'Иконки', 'Иконки и номера плашек']];
+// любимые эмодзи автора из его языкового стиля (если стиль уже открывали)
+const myEmoji = () => (`${T.st?.words || ''} ${T.st?.sample || ''} ${T.st?.tone || ''}`.match(/\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu) || []);
 const ACC_HELP = 'Цвет плашек задаётся в самом Telegram: открой канал, нажми «Изменить», потом «Оформление» и выбери цвет. Для этого каналу нужен уровень бустов, Telegram подскажет, сколько не хватает.';
 const plen = () => { const e = $('#plen'), n = tgPlain(S.postText || '').length; if (e) { e.textContent = n > 4096 ? `Лишних знаков: ${n - 4096}. Telegram берёт до 4096.` : `${n} из 4096 знаков`; e.className = n > 4096 ? 'mut bad' : 'mut'; } };
 V.post = () => {
@@ -349,17 +351,17 @@ V.post = () => {
   <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>
   <h2>${x ? 'Пост' : 'Свой пост'}</h2><p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
-  <div class="fmtbar" id="fbar">${FMT.map(([k, i, t, l]) => `<button type="button" class="btn alt" data-fmt="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="fi">${i}</span>${t}</button>`).join('')}</div>
+  <div class="fmtwrap"><div class="fmtbar" id="fbar">${FMT.map(([k, i, t, l]) => `<button type="button" class="btn alt" data-fmt="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="fi">${i}</span>${t}</button>`).join('')}</div><div id="ico" class="ico" hidden></div></div>
   <div id="lnk" class="lnk" hidden></div>
   <div class="tgview">${COVER ? `<img class="tgcover" src="${COVER}" alt="Обложка поста">` : ''}<div id="ped" class="tgmsg ped" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Текст поста" spellcheck="true" data-ph="${PH}"></div></div><p class="mut" id="plen"></p>
-  ${AI ? `<button class="btn alt wide" data-act="postTidy">✨ Оформить с ИИ</button><p class="mut fmth">ИИ расставит жирный, плашки с номерами и абзацы в твоём тексте, а где к месту, спойлер и свёрнутую плашку. Слова он не переписывает.</p>${S.postPrev ? '<button class="btn alt wide" data-act="postUndo">Вернуть как было</button>' : ''}<div id="aiTidy"></div>` : ''}
+  ${AI ? `<button class="btn alt wide" data-act="postTidy">✨ Оформить с ИИ</button><p class="mut fmth">ИИ расставит жирный, плашки с иконками и номерами, иконки и абзацы в твоём тексте, а где к месту, спойлер и свёрнутую плашку. Слова он не переписывает.</p>${S.postPrev ? '<button class="btn alt wide" data-act="postUndo">Вернуть как было</button>' : ''}<div id="aiTidy"></div>` : ''}
   ${COVER ? '<button class="btn alt wide" data-act="coverOff">Убрать обложку</button>' : AI ? '<button class="btn alt wide" data-act="drawFrom" data-v="post">Нарисовать обложку</button>' : ''}<p class="mut fmth">${chan ? 'Плашки показаны в цвете твоего канала. ' : 'Цвет плашек возьмётся из оформления твоего канала. Пока канал не подключён, показываю синим. '}${ACC_HELP}</p>${x ? srcOf(x) : ''}
   <button class="btn alt wide" data-act="postCopy">Скопировать пост</button><div id="mebox"></div>
   ${AI ? `<button class="go" data-act="go" data-v="tone" style="margin-top:18px"><i>Аа</i><div><b>Мой языковой стиль</b><span>${S.toneOn ? 'Как я пишу тексты за тебя' : 'Научи меня писать так, как пишешь ты'}</span></div></button>` : ''}`;
   document.documentElement.style.setProperty('--hh', ($('header')?.offsetHeight || 56) + 'px');
   const ped = $('#ped'); ED?.detach(); pacc();
   const blank = () => ped.classList.toggle('blank', !(S.postText || '').trim());
-  ED = edAttach(ped, { bar: $('#fbar'), panel: $('#lnk'), hint: toast, onChange: md => { const had = !!(S.postText || '').trim(); S.postText = md; save(); plen(); blank(); if (had !== !!md.trim()) postFoot(); } });
+  ED = edAttach(ped, { bar: $('#fbar'), panel: $('#lnk'), ipanel: $('#ico'), mine: myEmoji, hint: toast, onChange: md => { const had = !!(S.postText || '').trim(); S.postText = md; save(); plen(); blank(); if (had !== !!md.trim()) postFoot(); } });
   ED.set(S.postText || ''); blank();
   plen(); postFoot(); if (INIT() && chan === undefined) checkChan();
 };
@@ -536,7 +538,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612220931');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612220944');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -939,7 +941,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612220931'), TP = () => import('./talkplay.js?v=2612220931');
+const TK = () => import('./talk.js?v=2612220944'), TP = () => import('./talkplay.js?v=2612220944');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {

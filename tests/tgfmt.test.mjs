@@ -161,3 +161,13 @@ test('пост со спойлером и свёрнутой плашкой ух
   const m = tgCalls.find(c => c.method === 'sendMessage');
   assert.equal(m.body.parse_mode, 'HTML'); assert.equal(m.body.text, 'Ответ: <tg-spoiler>нет</tg-spoiler>\n\n<blockquote expandable>Список\nраз\nдва</blockquote>');
 });
+test('номера плашек: «> 🫨 **1. Почему?**», свёрнутые не нумеруются, старые номера переводятся', async () => {
+  const { numberQuotes, noNumbers, iconCount } = await imp('tgfmt.js');
+  const src = '> ❶ **Почему трясёт?**\n\n> 🫨 **7. Что дальше?**\n> вторая строка\n\n>> Свёрнутая\n\n> 💪 Что делать?\n\n> 1️⃣ **Квадрат**\n\n> 🚶‍♀️**3.** Прогулка\n\n> **1.5 литра воды**';
+  assert.equal(numberQuotes(src), '> **1. Почему трясёт?**\n\n> 🫨 **2. Что дальше?**\n> вторая строка\n\n>> Свёрнутая\n\n> 💪 Что делать?\n\n> **3. Квадрат**\n\n> 🚶‍♀️ **4.** Прогулка\n\n> **1.5 литра воды**', 'без all нумеруются только плашки, где номер уже был');
+  const all = numberQuotes(src, true);
+  assert.ok(all.includes('> 💪 **3.** Что делать?') && all.includes('> **6. 1.5 литра воды**') && all.includes('>> Свёрнутая'));
+  assert.equal(numberQuotes(all, true), all, 'повторная нумерация ничего не меняет');
+  assert.ok(noNumbers(all).includes('> 🫨 **Что дальше?**') && !/\*\*\d\. /.test(noNumbers(all)));
+  assert.equal(iconCount('☕ Кофе\n> 🫨 **1. Почему?** 😅\nтекст 🚶‍♀️'), 4);
+});

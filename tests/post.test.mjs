@@ -10,7 +10,7 @@ const { askAI, POST: PROMPT } = await imp('api/_ai.js');
 
 test('пост строками: строки куска подряд, эмодзи и плашка на месте', async () => {
   const [x] = await askAI({ mode: 'post', topic: 'прогулка перед сном' });
-  assert.ok(x.post.startsWith('Часто слышу: «и овец считаю, а уснуть не получается».\nЧто делать?! 🙈\n\n> ❶ **Как переключиться?**'), x.post);
+  assert.ok(x.post.startsWith('Часто слышу: «и овец считаю, а уснуть не получается».\nЧто делать?! 🙈\n\n> **1. Как переключиться?**'), x.post); // старый номер ❶ переведён в «1.»
   assert.ok(x.post.includes('В зал после работы сил нет.\nА вот прогулка поможет 💯'));
 });
 test('номера исследований из текста убраны, второй вопрос перед призывом тоже', async () => {
@@ -59,6 +59,14 @@ test('спойлер и свёрнутая плашка из ответа ИИ �
   const save = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Кофе', hook: 'Кофе не еда', post: 'А оно нам надо? ||Нет 😅||\n\n>> Что съесть до кофе:\n>> яйцо\n>> творог\n>> сыр\n\n> ❶ **Почему трясёт?**', cta: 'Пьёшь кофе натощак?' }] }) } }] }));
   const [x] = await askAI({ mode: 'post', topic: 'кофе' }); globalThis.fetch = save;
-  assert.equal(x.post, 'А оно нам надо? ||Нет 😅||\n\n>> Что съесть до кофе:\n>> яйцо\n>> творог\n>> сыр\n\n> ❶ **Почему трясёт?**');
+  assert.equal(x.post, 'А оно нам надо? ||Нет 😅||\n\n>> Что съесть до кофе:\n>> яйцо\n>> творог\n>> сыр\n\n> **1. Почему трясёт?**');
   for (const w of ['Спойлер ||…||', 'Свёрнутая плашка', '«>> »']) assert.ok(PROMPT.includes(w), w);
+});
+test('вариант Б: иконка и жирный номер в плашках, номера по порядку, «светофор» и ❗ убираются, в задании словарь иконок', async () => {
+  const save = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Кофе', hook: '☕ Кофе не еда', post: 'Прилетел ко мне вопрос ❗\n\n> 🫨 **1. Почему трясёт?**\n\nКортизол.\n\n> 😩 ❷ **Что дальше?**\n\n🟢 Сахар падает.\n\n> 💪 **5. Что делать?**\n\n🔑 **Сначала белок, потом кофе.**', cta: 'А вы пьёте кофе натощак? 👇' }] }) } }] }));
+  const [x] = await askAI({ mode: 'post', topic: 'кофе' }); globalThis.fetch = save;
+  assert.equal(x.post, 'Прилетел ко мне вопрос\n\n> 🫨 **1. Почему трясёт?**\n\nКортизол.\n\n> 😩 **2. Что дальше?**\n\nСахар падает.\n\n> 💪 **3. Что делать?**\n\n🔑 **Сначала белок, потом кофе.**');
+  assert.equal(x.hook, '☕ Кофе не еда');
+  for (const w of ['> 🫨 **1. Почему трясёт?**', 'иконки темы', '🔑 в начале строки', 'от 6 до 10', '💙', '1️⃣ ❶']) assert.ok(PROMPT.includes(w), w);
 });

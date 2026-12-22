@@ -121,8 +121,17 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .stg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
 .stg .brv{flex:none;width:100%;height:auto;aspect-ratio:9/16}
 /* Пост для канала: кнопки оформления и предпросмотр как в Telegram, плашки в цвете канала (--acc) */
-.fmtbar{display:flex;gap:6px;margin:0;padding:8px 0;position:sticky;top:var(--hh,56px);z-index:4;background:#fff}
-.fmtbar .btn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 2px 6px;font-size:12px;line-height:1.1;margin:0;white-space:nowrap}
+.fmtwrap{position:sticky;top:var(--hh,56px);z-index:4;background:#fff}
+.fmtbar{display:flex;gap:4px;margin:0;padding:8px 0}
+.fmtbar .btn{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 0 6px;font-size:11px;line-height:1.1;margin:0;white-space:nowrap;letter-spacing:-.15px}
+@media (max-width:370px){.fmtbar .btn{font-size:10.5px;letter-spacing:-.2px}}
+/* набор иконок под кнопками (вариант Б): закреплён вместе с ними, ряды листаются вбок */
+.ico{border-top:1px solid var(--line,#E3E8F0);padding:6px 0 8px}
+.icohead{display:flex;align-items:center;gap:6px}.icohead span{flex:1;min-width:0;font-size:12px;line-height:1.25}.icohead .btn{flex:none;width:auto;margin:0;padding:6px 10px;font-size:13px}
+.icol{margin:5px 0 3px;font-size:11.5px;line-height:1.2;color:var(--ink2)}
+.icorow{display:flex;gap:4px;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:2px}.icorow::-webkit-scrollbar{display:none}
+.ic{flex:none;min-width:38px;height:34px;border:1px solid var(--line,#E3E8F0);background:#fff;border-radius:10px;font-size:20px;line-height:1;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:3px;cursor:pointer;color:var(--ink,#1F2A44)}
+.ic small{font-size:11.5px}.ic.role{padding:0 8px}
 .fmtbar .fi{font-size:17px;line-height:20px;height:20px;font-style:normal}.fmtbar .fi small{font-size:11px;margin-left:1px}
 .fmtbar .fi .sp{font-style:normal;font-size:13px;padding:0 3px;border-radius:4px;background:repeating-linear-gradient(135deg,#C9CED8 0 2px,#E9ECF1 2px 4px)}
 .fmtbar .btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}

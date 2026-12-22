@@ -3,6 +3,7 @@
 // строка с «>> » это свёрнутая плашка, [слова](https://адрес) это ссылка. edHtml() превращает разметку в содержимое редактора, edMark() обратно.
 // В редакторе каждая строка поста это свой <div>, строки плашки лежат внутри <blockquote> (свёрнутой: <blockquote class="exp">).
 // Спойлер в редакторе это <u>: его ставит и снимает сам браузер (execCommand), как жирный, в том числе на несколько строк.
+import { numberQuotes, iconCount, quoteIcon } from './tgfmt.js?v=2612220944';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g, BOLD = /\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, SPOIL = /\|\|[ \t]*([^|]+?)[ \t]*\|\|/g;
 const QUOTE = /^[ \t]*>[ \t]?/, FOLD = /^[ \t]*>>[ \t]?/, ANYQ = /^[ \t]*>>?[ \t]?/;
@@ -96,12 +97,19 @@ function pointAt(root, p) {
 }
 const selMarks = () => { const s = getSelection(); return s.rangeCount ? [{ node: s.anchorNode, off: s.anchorOffset }, { node: s.focusNode, off: s.focusOffset }] : []; };
 
-// Подключить редактор. bar: панель кнопок, onChange(md) зовётся при каждой правке, hint(текст) показывает подсказку.
-export function edAttach(root, { bar, panel, onChange, hint = () => {} }) {
+// Иконки (вариант Б дизайнера, 22.12): тёплые и плотные, без синего, «светофора» и ❗.
+// Роли встают в начало строки, где курсор (👇 в конец), повторное нажатие снимает; остальные туда, где курсор.
+const ROLES = [['🔑', 'главное'], ['👉', 'сегодня'], ['✔️', 'пункт'], ['🆘', 'вопрос'], ['🔬', 'наука'], ['👇', 'вам', 1]];
+const TOPIC = ['☕', '🍫', '🌙', '🥗', '💪', '🧀', '🥜', '🫨', '😩', '😤', '🔥', '🧠', '🚶‍♀️'];
+const MINE = ['😉', '😅', '🙈', '💯', '🥰', '🙌'];
+
+// Подключить редактор. bar: панель кнопок, panel: поле ссылки, ipanel: набор иконок, onChange(md) зовётся при каждой правке,
+// hint(текст) показывает подсказку, mine() даёт любимые эмодзи автора.
+export function edAttach(root, { bar, panel, ipanel, onChange, hint = () => {}, mine = () => [] }) {
   let saved = null; // выделение в посте: кнопка «Ссылка» уводит фокус в поле адреса
   const inside = n => n && (n === root || root.contains(n));
   const md = () => edMark(root).md;
-  const changed = () => onChange(md());
+  const changed = () => { onChange(md()); count(); };
   // перерисовать из разметки и вернуть выделение туда же (по строке и знаку видимого текста)
   const redraw = (text, sel) => {
     root.innerHTML = edHtml(text);
@@ -113,7 +121,7 @@ export function edAttach(root, { bar, panel, onChange, hint = () => {} }) {
     const s = getSelection(), n = s.anchorNode; if (!inside(n)) return;
     saved = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
     const el = elOf(n);
-    const on = { bold: document.queryCommandState('bold'), quote: !!el.closest('blockquote:not(.exp)'), fold: !!el.closest('blockquote.exp'), spoiler: !!el.closest('u'), link: !!el.closest('a') };
+    const on = { bold: document.queryCommandState('bold'), quote: !!el.closest('blockquote:not(.exp)'), fold: !!el.closest('blockquote.exp'), spoiler: !!el.closest('u'), link: !!el.closest('a'), icons: !!ipanel && !ipanel.hidden };
     bar.querySelectorAll('[data-fmt]').forEach(b => { const v = on[b.dataset.fmt]; b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
   };
   document.addEventListener('selectionchange', state);
@@ -143,7 +151,57 @@ export function edAttach(root, { bar, panel, onChange, hint = () => {} }) {
     document.execCommand('styleWithCSS', false, false); document.execCommand('underline');
     const { md: text, at } = edMark(root, selMarks()); redraw(text, at); changed(); state();
   };
-  const cmd = { bold: () => { root.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand('bold'); changed(); state(); }, quote: () => quote('q'), fold: () => quote('x'), spoiler, link: () => openLink() };
+  const cmd = { bold: () => { root.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand('bold'); changed(); state(); }, quote: () => quote('q'), fold: () => quote('x'), spoiler, link: () => openLink(), icons: () => openIcons() };
+
+  // Иконки: набор под кнопками, закреплён вместе с ними; кнопки набора не забирают фокус у поста
+  const count = () => { const e = ipanel?.querySelector('#icoN'); if (!e) return; const n = iconCount(md()); e.textContent = `Иконок: ${n}. ${n < 6 ? 'Хорошо от 6 до 10' : n > 10 ? 'Многовато, хорошо до 10' : 'Хорошо'}`; };
+  function openIcons() {
+    if (!ipanel) return; if (!ipanel.hidden) return closeIcons();
+    closeLink(); ipanel.hidden = false;
+    const own = [...new Set(mine())].filter(e => !TOPIC.includes(e)).slice(0, 8), my = own.length ? own : MINE;
+    ipanel.innerHTML = `<div class="icohead"><span id="icoN" class="mut"></span><button type="button" class="btn alt" data-i="num" aria-label="Пронумеровать плашки"><b>1.</b> Номера</button><button type="button" class="btn alt" data-i="close">Готово</button></div>
+      <p class="icol">В начало строки, где курсор</p><div class="icorow">${ROLES.map(([e, t, end]) => `<button type="button" class="ic role" data-i="role" data-e="${e}"${end ? ' data-end="1"' : ''} aria-label="${e} ${t}">${e}<small>${t}</small></button>`).join('')}</div>
+      <p class="icol">По смыслу: в плашке перед номером, в тексте у курсора</p><div class="icorow">${[...TOPIC, ...my].map(e => `<button type="button" class="ic" data-i="put" data-e="${e}" aria-label="${e}">${e}</button>`).join('')}</div>`;
+    count(); state();
+  }
+  function closeIcons() { if (!ipanel) return; ipanel.hidden = true; ipanel.innerHTML = ''; state(); }
+  // каретка в конец поста, если курсора в нём нет
+  const caret = () => { root.focus(); const s = getSelection(); if (s.rangeCount && inside(s.anchorNode)) return s; const r = document.createRange(); r.selectNodeContents(root); r.collapse(false); s.removeAllRanges(); s.addRange(r); return s; };
+  const ch = (n, o, d) => n?.nodeType === 3 ? (n.data[o + d] || '') : '';
+  // иконка туда, где курсор: пробел перед ней, если она прилипла к слову, и после, если дальше слово.
+  // На первой строке плашки иконка встаёт перед номером: другая заменяет прежнюю, та же снимает.
+  const put = e => {
+    caret(); const { md: text, at } = edMark(root, selMarks()), q = at[0] && quoteIcon(text, at[0].line, e);
+    if (q) { redraw(q.text, at.map(p => p && p.line === at[0].line ? { line: p.line, col: Math.max(0, p.col + q.shift) } : p)); changed(); state(); return; }
+    const s = getSelection(), r = s.getRangeAt(0), b = ch(r.startContainer, r.startOffset, -1), a = ch(r.endContainer, r.endOffset, 0);
+    document.execCommand('insertText', false, (b && !/\s/.test(b) ? ' ' : '') + e + (a && !/[\s.,!?;:)»…]/.test(a) ? ' ' : ''));
+    changed(); state();
+  };
+  // роль: в начало строки с курсором (👇 в конец), повторное нажатие снимает
+  const role = (e, end) => {
+    caret(); const { md: text, at } = edMark(root, selMarks()); if (!at[0]) return;
+    const ls = text.split('\n'), i = at[0].line; while (ls.length <= i) ls.push('');
+    const pre = (/^[ \t]*>>?[ \t]?/.exec(ls[i]) || [''])[0], body = ls[i].slice(pre.length); let nb, shift = 0;
+    if (end) { const t = body.replace(/[ \t]+$/, ''); nb = t.endsWith(e) ? t.slice(0, -e.length).replace(/[ \t\u00a0]+$/, '') : t + (t ? ' ' : '') + e; }
+    else if (body.startsWith(e)) { nb = body.slice(e.length).replace(/^[ \t\u00a0]+/, ''); shift = nb.length - body.length; }
+    else { nb = `${e} ${body}`; shift = e.length + 1; }
+    ls[i] = pre + nb;
+    redraw(ls.join('\n'), at.map(p => p && p.line === i ? { line: i, col: Math.max(0, p.col + shift) } : p)); changed(); state();
+  };
+  const renumber = () => {
+    caret(); const { md: text, at } = edMark(root, selMarks());
+    if (!/^[ \t]*>(?!>)/m.test(text)) return hint('Плашек в посте нет. Поставь курсор на строку-вопрос и нажми «Плашка».');
+    const nt = numberQuotes(text, true); if (nt === text) return hint('Номера в плашках уже стоят по порядку.');
+    redraw(nt, at); changed(); state();
+  };
+  if (ipanel) {
+    ipanel.addEventListener('pointerdown', e => { if (e.target.closest('[data-i]')) e.preventDefault(); });
+    ipanel.addEventListener('mousedown', e => { if (e.target.closest('[data-i]')) e.preventDefault(); });
+    ipanel.addEventListener('click', e => {
+      const b = e.target.closest('[data-i]'); if (!b) return; const k = b.dataset.i;
+      if (k === 'close') closeIcons(); else if (k === 'num') renumber(); else if (k === 'role') role(b.dataset.e, !!b.dataset.end); else put(b.dataset.e);
+    });
+  }
   bar.addEventListener('click', e => { const b = e.target.closest('[data-fmt]'); if (b) cmd[b.dataset.fmt](); });
 
   // Enter на пустой последней строке плашки выводит из плашки, как в Telegram
@@ -167,7 +225,7 @@ export function edAttach(root, { bar, panel, onChange, hint = () => {} }) {
 
   // Ссылка: поле адреса прямо под кнопками
   function openLink(a) {
-    const s = getSelection(); if (!a && inside(s.anchorNode)) a = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('a');
+    closeIcons(); const s = getSelection(); if (!a && inside(s.anchorNode)) a = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('a');
     if (a && !inside(a)) a = null;
     if (!a && !saved) { root.focus(); saved = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null; }
     const words = a ? a.textContent : saved ? saved.toString().trim() : '';
@@ -195,5 +253,5 @@ export function edAttach(root, { bar, panel, onChange, hint = () => {} }) {
     panel.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); panel.querySelector('[data-l="ok"]').click(); } if (e.key === 'Escape') closeLink(); };
   }
   function closeLink() { panel.hidden = true; panel.innerHTML = ''; }
-  return { set: text => { root.innerHTML = edHtml(text); closeLink(); }, detach: () => document.removeEventListener('selectionchange', state) };
+  return { set: text => { root.innerHTML = edHtml(text); closeLink(); closeIcons(); }, detach: () => document.removeEventListener('selectionchange', state) };
 }
