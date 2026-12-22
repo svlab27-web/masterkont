@@ -38,6 +38,7 @@ const RULES = `Как писать:
 - Совет «что делать» пиши как план «когда… тогда…», привязанный к привычному моменту дня: «Когда садишься за обед, сначала белок, потом гарнир», «Когда вечером тянет к холодильнику, сначала стакан воды и пять минут». Не «старайся есть больше белка». Примеры не повторяй дословно, придумай момент дня под тему.
 - В утверждениях о теле не используй слова «всем», «всегда», «никогда»: пиши «часто», «у многих», «обычно». Не пиши так, будто болезнь или лишний вес это вина человека.
 Факты:
+- Не выдумывай людей и случаи: «прилетел ко мне вопрос», «мне написали», «подписчица спросила», «меня спросили» пиши, только если этот вопрос или случай есть в мыслях автора. Иначе без выдуманного человека: «Частый вопрос: …», «Часто спрашивают…», «Многие замечают…». Это правило важнее манеры автора.
 - Не выдумывай факты об авторе, цифры, отзывы и исследования. Факт о здоровье, теле или деньгах пиши, только если он есть в мыслях автора или в <исследования>. Если такой факт очень нужен, а подтверждения нет, допиши к слайду «(проверить)»: автор увидит этот слайд в списке на проверку.
 - Для story и before ты не знаешь, что было на самом деле, поэтому пиши заготовку от первого лица: каждый слайд это начало фразы, а вместо самого факта стоит «…». Примеры: «Раньше мой день выглядел так: …», «Самым трудным было …», «Всё изменил один случай: …», «Теперь по-другому: …». В hook такой идеи нет сроков и результатов.
 - Не обещай лечение, похудение, доход и гарантированный результат.
@@ -354,6 +355,29 @@ function scenarioIdea(x, sources) {
 const norm = s => String(s ?? '').toLowerCase().replace(/[^\p{L}\d]/gu, '');
 const bare = s => String(s ?? '').replace(/^>>? /gm, '').replace(/\*\*|\|\|/g, ''); // текст без оформления: для сверки фактов и повторов
 const sentences = t => t.split(/\n+/).flatMap(p => p.split(/(?<=[.!?…]|\){2})\s+(?=[^a-zа-яё])/u)).map(s => s.trim()).filter(Boolean);
+// Выдуманный вопрос или письмо («Прилетел ко мне вопрос», «Мне написали», «Подписчица спросила»): можно, только если такой
+// вопрос или случай есть в мыслях автора. Обобщённое «часто спрашивают», «мне пишут» не трогаем.
+const ASKED = /прилетел|спрашива|спросил|написал|пишут|задал|задают|директ|в личк|подписчи|клиентк|читательниц/i;
+const FAKE = /(?<![\p{L}])(?:(?:мне\s+)?прилетел[аио]?(?:\s+(?:ко|к|мне|тут|сегодня|вчера|недавно|в|директ|личку)){0,4}\s+(?:вопрос|сообщени[ея]|письмо)|мне\s+(?:тут\s+|недавно\s+|вчера\s+|сегодня\s+)?(?:написал[аи]?|задал[аи]?\s+вопрос)|меня\s+(?:тут\s+|недавно\s+|вчера\s+|сегодня\s+)?спросил[аи]?|(?:подписчиц[аы]|подписчик[и]?|клиентк[аи]|читательниц[аы]|читател[ьи])\s+(?:меня\s+|мне\s+)?(?:спросил[аи]?|написал[аи]?)|(?:спросил[аи]?|написал[аи]?)\s+(?:одна\s+|моя\s+)?(?:подписчиц[аы]|подписчик|клиентк[аи]|читательниц[аы]))(?![\p{L}])/iu;
+export const fakeAsks = (t, own = '') => ASKED.test(own) ? [] : sentences(bare(t)).filter(s => FAKE.test(s));
+// Перед двоеточием выдуманный случай меняется на «Частый вопрос:», «Часто спрашивают:» (дальше вопрос) или «Часто слышу:»;
+// без двоеточия фразу правит редактор.
+export function unFake(t, own = '') {
+  if (!t || typeof t !== 'string' || ASKED.test(own)) return t;
+  return t.replace(/(^|[.!?…]\s+|\n)([^.!?…\n:«»]+?):/gu, (all, pre, cl, at, str) => {
+    const m = FAKE.exec(cl); if (!m) return all;
+    const asks = str.slice(at + all.length).split(/\n|(?<=[.!…»])\s/)[0].includes('?');
+    const head = cl.slice(0, m.index), cut = cl.slice(m.index), lead = !asks ? 'часто слышу' : /вопрос/i.test(cut) ? 'частый вопрос' : 'часто спрашивают';
+    const open = (head.match(/\*\*/g) || []).length % 2 ? '**' : ''; // жирный, который открылся до выдумки, закрываем
+    return `${pre}${head}${/[\p{L}\d]/u.test(head.replace(/[>*]/g, '')) ? lead : lead[0].toUpperCase() + lead.slice(1)}${open}:`;
+  });
+}
+const unFakeIdea = (x, own) => !x || typeof x !== 'object' ? x : {
+  ...x, ...Object.fromEntries(['hook', 'post', 'cta'].filter(k => typeof x[k] === 'string').map(k => [k, unFake(x[k], own)])),
+  ...(Array.isArray(x.lines) ? { lines: x.lines.map(l => unFake(l, own)) } : {}),
+  ...(Array.isArray(x.shots) ? { shots: x.shots.map(s => s && typeof s === 'object' ? { ...s, text: unFake(s.text, own), say: unFake(s.say, own) } : s) } : {}),
+};
+const fakeIn = (x, own) => !x ? 0 : fakeAsks([x.hook, x.post, x.cta, ...arr(x.lines), ...arr(x.shots).flatMap(s => [s?.text, s?.say])].filter(s => typeof s === 'string').join('\n'), own).length;
 function postIdea(x, sources, style) {
   const bye = /береги/i.test(`${style?.words || ''} ${style?.sample || ''}`); // «берегите себя» в любимых словах автора: не вырезаем
   const hook = clean(x.hook, 120), cta = dot(clean(x.cta, 120)), same = (a, b) => norm(a.replace(MARK, '')) === norm(b.replace(MARK, ''));
@@ -415,9 +439,11 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   let raw = arr(JSON.parse(out).ideas);
   const own = `${topic}\n${said}`, used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
   // второй проход редактора; если нашлись повторы прошлых постов, ему отдаём время и при сверке фактов (сверке тогда остаётся меньше)
-  const issues = mode === 'post' && raw[0] ? postIssues(raw[0], recent, own) : [], rest = () => 55000 - (Date.now() - t0);
+  const fakes = mode === 'post' && raw[0] ? fakeAsks(`${raw[0].hook || ''}\n${raw[0].post || ''}`, own) : [];
+  const issues = mode === 'post' && raw[0] ? [...postIssues(raw[0], recent, own), ...fakes.map(s => `Строка «${s.slice(0, 160)}» выдаёт вопрос или письмо, которого нет в мыслях автора. Перепиши её без выдуманного человека («Частый вопрос: …», «Часто спрашивают…», «Многие замечают…»), смысл и оформление сохрани.`)] : [], rest = () => 55000 - (Date.now() - t0);
   const edited = mode === 'post' && !!raw[0] && rest() > (style?.science ? (issues.length ? 30000 : 40000) : 15000);
   if (edited) raw = [await editPost(raw[0], said, style, Math.min(25000, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues)];
+  const fake = fakeIn(raw[0], own); raw = raw.map(x => unFakeIdea(x, own)); // выдуманный вопрос, который остался после редактора
   const ideas = raw.map(x => MAKE[mode](x || {}, picked(x || {}, found, fx), style))
     .filter(x => x.topic && (x.body || x.post) && (!x.shots || x.shots.length >= 4) && (!['story', 'before'].includes(x.format) || x.body.split('\n').filter(l => /…|\.\.\./.test(l)).length >= 3)) // история без многоточий значит выдуманные факты
     .slice(0, one ? 1 : 4);
@@ -432,8 +458,9 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
       ideas[0] = { ...ideas[0], ...(h ? { hook: h } : {}), ...(p ? { post: p } : {}) };
     }
     // для журнала: сколько прошлых постов, что нашла проверка повторов, что осталось (без текста поста)
-    console.log('post', JSON.stringify({ past: recent.length, angle: used, issues: issues.length, edited, again, rows: rows.length, room, left: Math.round(rest() / 1000), still: repeatLines(ideas[0].post, recent, own).length, hook: recent.some(r => alike(ideas[0].hook, r.hook)) }));
+    console.log('post', JSON.stringify({ past: recent.length, angle: used, issues: issues.length, edited, again, rows: rows.length, room, left: Math.round(rest() / 1000), still: repeatLines(ideas[0].post, recent, own).length, hook: recent.some(r => alike(ideas[0].hook, r.hook)), fakes: fakes.length, fake, fakeStill: fakeIn(ideas[0], own) }));
   }
+  if (mode === 'scenario') console.log('scenario', JSON.stringify({ fake, fakeStill: fakeIn(ideas[0], own), left: Math.round(rest() / 1000) }));
   if (one && style?.science) ideas[0] = await verify(ideas[0], ROWS[mode](ideas[0]), found, said, fx, left(0, 30000), WHAT[mode]);
   return ideas;
 }
