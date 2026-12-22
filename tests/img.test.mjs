@@ -58,3 +58,26 @@ test('пустая просьба и чужое действие', async () => {
   assert.equal((await call({ act: 'draw', q: ' ' })).body.error, 'q');
   assert.equal((await call({ act: 'x' })).body.error, 'act');
 });
+test('проба моделей: только с флагом test, своё описание, форма для FLUX.2, файл от Phoenix, дневной счёт не растёт', async () => {
+  store.clear(); cf = { status: 200, body: { success: true, result: { image: '/9j/BBBB' } } };
+  const save = globalThis.fetch; let seen = [];
+  globalThis.fetch = async (url, o = {}) => {
+    url = String(url); seen.push({ url, o });
+    if (url.endsWith('phoenix-1.0')) return new Response(new Uint8Array([0xff, 0xd8, 0xff]), { headers: { 'content-type': 'image/jpeg' } });
+    return save(url, o);
+  };
+  const p = 'A cozy bedroom at dawn, a woman sleeping under a linen blanket';
+  let r = await call({ act: 'draw', q: 'сон', test: 1, model: 'lucid', p });
+  assert.equal(r.code, 200); assert.equal(r.body.model, 'lucid'); assert.equal(r.body.prompt, p); assert.equal(r.body.img, 'data:image/jpeg;base64,/9j/BBBB');
+  let c = seen.at(-1); assert.ok(c.url.endsWith('/ai/run/@cf/leonardo/lucid-origin')); assert.deepEqual(JSON.parse(c.o.body), { prompt: p, width: 1024, height: 1024 });
+  assert.ok(!seen.some(x => x.url.includes('deepseek')), 'готовое описание помощнику не отправляем');
+  r = await call({ act: 'draw', q: 'сон', test: 1, model: 'klein9', p });
+  c = seen.at(-1); assert.ok(c.url.endsWith('flux-2-klein-9b')); assert.ok(c.o.body instanceof FormData); assert.equal(c.o.body.get('prompt'), p); assert.equal(c.o.headers['content-type'], undefined);
+  r = await call({ act: 'draw', q: 'сон', test: 1, model: 'phoenix', p });
+  assert.equal(r.body.img, 'data:image/jpeg;base64,/9j/');
+  assert.equal((await call({ act: 'draw', q: 'сон', test: 1, model: 'midjourney', p })).body.error, 'model');
+  assert.equal((await call({ act: 'left' })).body.left, 2, 'проба не тратит дневной лимит');
+  r = await call({ act: 'draw', q: 'сон', model: 'lucid', p }); c = seen.at(-1);
+  assert.ok(c.url.endsWith('flux-1-schnell'), 'без test модель не выбрать'); assert.equal(r.body.prompt, undefined);
+  globalThis.fetch = save;
+});

@@ -3,7 +3,7 @@
 // модель FLUX.1 schnell из бесплатного дневного запаса Cloudflare (10 000 «нейронов» в день, это около сотни картинок).
 // POST {act:'draw', q, kind:'photo'|'art'} → {img: 'data:image/jpeg;base64,…', alt, left}; {act:'left'} → {left, day}.
 // Переменные Vercel: CF_ACCOUNT_ID (номер аккаунта Cloudflare), CF_AI_TOKEN (ключ Workers AI), MK_IMG_DAY (лимит в день, по умолчанию 10).
-import { who, whyNot, ORIGIN, readJSON, writeJSON } from './_tg.js';
+import { who, whyNot, owners, ORIGIN, readJSON, writeJSON } from './_tg.js';
 import { chat } from './_ai.js';
 
 const MODEL = process.env.CF_IMG_MODEL || '@cf/black-forest-labs/flux-1-schnell';
@@ -47,12 +47,26 @@ export async function toPrompt(q, kind) {
   return { prompt: `${p}. ${STYLE[kind]}. No text, no letters, no watermark.`.slice(0, 2000), alt };
 }
 
-export async function draw(prompt) {
-  const { CF_ACCOUNT_ID, CF_AI_TOKEN } = process.env;
-  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${MODEL}`, {
-    method: 'POST', headers: { authorization: `Bearer ${CF_AI_TOKEN}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ prompt, steps: 6 }), signal: AbortSignal.timeout(45000),
+// Проба качества (22.12): одно и то же описание рисуют разные модели из того же бесплатного запаса Cloudflare.
+// Доступна только первому владельцу с флагом test, в дневной счёт не идёт. Нейронов на картинку 1024×1024 примерно:
+// schnell 77, klein4 104, klein9 1364, phoenix 2370, lucid 2600–3000 (из 10 000 в день).
+export const MODELS = {
+  schnell: { id: '@cf/black-forest-labs/flux-1-schnell', json: prompt => ({ prompt, steps: 6 }) },
+  klein4: { id: '@cf/black-forest-labs/flux-2-klein-4b', form: true },
+  klein9: { id: '@cf/black-forest-labs/flux-2-klein-9b', form: true },
+  phoenix: { id: '@cf/leonardo/phoenix-1.0', json: prompt => ({ prompt, width: 1024, height: 1024 }) },
+  lucid: { id: '@cf/leonardo/lucid-origin', json: prompt => ({ prompt, width: 1024, height: 1024 }) },
+};
+
+export async function draw(prompt, key) {
+  const { CF_ACCOUNT_ID, CF_AI_TOKEN } = process.env, m = MODELS[key];
+  const headers = { authorization: `Bearer ${CF_AI_TOKEN}` }; let body;
+  if (m?.form) { body = new FormData(); body.set('prompt', prompt); body.set('width', '1024'); body.set('height', '1024'); } // FLUX.2 принимает только форму
+  else { headers['content-type'] = 'application/json'; body = JSON.stringify(m ? m.json(prompt) : { prompt, steps: 6 }); }
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/ai/run/${m?.id || MODEL}`, {
+    method: 'POST', headers, body, signal: AbortSignal.timeout(m ? 55000 : 45000),
   });
+  if (r.ok && /^image\//.test(r.headers.get('content-type') || '')) return Buffer.from(await r.arrayBuffer()).toString('base64'); // Phoenix отдаёт сам файл
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.result?.image) {
     const msg = JSON.stringify(d.errors || d).slice(0, 300);
@@ -78,12 +92,17 @@ export default async function handler(req, res) {
   const kind = b.kind === 'art' ? 'art' : 'photo';
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
   if (hits.length >= 60) return no(429, 'limit'); hits.push(now);
-  const n = await used(); if (n >= day()) return no(429, 'day', { left: 0 });
+  const test = b.test === 1 && uid === owners()[0]; // проба моделей: только первый владелец
+  if (test && b.model && !MODELS[b.model]) return no(400, 'model');
+  const n = test ? 0 : await used(); if (n >= day()) return no(429, 'day', { left: 0 });
   try {
-    const { prompt, alt } = await toPrompt(q, kind), img = await draw(prompt);
-    await writeJSON(countPath(uid), { n: n + 1 }, 3).catch(e => console.error('img count', e.message));
-    console.log('img', uid, kind, n + 1, Math.round(img.length / 1024) + 'k');
-    return res.status(200).json({ img: `data:image/${img.startsWith('iVBOR') ? 'png' : 'jpeg'};base64,${img}`, alt, left: Math.max(0, day() - n - 1) });
+    const given = test && typeof b.p === 'string' && b.p.trim().length > 10 ? b.p.trim().slice(0, 2000) : '';
+    const { prompt, alt } = given ? { prompt: given, alt: q } : await toPrompt(q, kind), t0 = Date.now(), img = await draw(prompt, test ? b.model : undefined);
+    if (!test) await writeJSON(countPath(uid), { n: n + 1 }, 3).catch(e => console.error('img count', e.message));
+    console.log('img', uid, kind, test ? `test ${b.model || 'default'} ${Date.now() - t0}ms` : n + 1, Math.round(img.length / 1024) + 'k');
+    const out = `data:image/${img.startsWith('iVBOR') ? 'png' : img.startsWith('UklGR') ? 'webp' : 'jpeg'};base64,${img}`;
+    if (test) return res.status(200).json({ img: out, alt, prompt, model: b.model || 'default', ms: Date.now() - t0 });
+    return res.status(200).json({ img: out, alt, left: Math.max(0, day() - n - 1) });
   } catch (e) {
     console.error('img', e.code, e.message);
     return no(e.code === 'quota' ? 429 : e.code === 'cfkey' ? 503 : 502, e.code === 'quota' ? 'quota' : e.code === 'cfkey' ? 'cfkey' : 'draw');
