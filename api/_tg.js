@@ -17,9 +17,9 @@ export async function tg(method, body, { form = false, timeout = 20000 } = {}) {
   return d.result;
 }
 
-// Данные запуска мини-приложения (Telegram.WebApp.initData): подпись ключом бота, свежесть, владелец.
-// Возвращает пользователя Telegram или null.
-export function checkInit(initData, maxAge = 86400) {
+// Данные запуска мини-приложения (Telegram.WebApp.initData): подпись ключом бота и свежесть.
+// Возвращает пользователя Telegram или null; есть ли он в списке владельцев, здесь не проверяется.
+export function initUser(initData, maxAge = 86400) {
   const token = process.env.BOT_TOKEN; if (!token || typeof initData !== 'string' || !initData) return null;
   const p = new URLSearchParams(initData), hash = p.get('hash'); if (!hash) return null;
   p.delete('hash');
@@ -29,8 +29,12 @@ export function checkInit(initData, maxAge = 86400) {
   if (calc.length !== got.length || !crypto.timingSafeEqual(calc, got)) return null;
   if (!(Date.now() / 1000 - Number(p.get('auth_date')) < maxAge)) return null;
   let user = null; try { user = JSON.parse(p.get('user')); } catch {}
-  return user?.id && isOwner(user.id) ? user : null;
+  return user?.id ? user : null;
 }
+// То же, но только для владельцев из MK_TG_USERS.
+export const checkInit = (initData, maxAge) => { const u = initUser(initData, maxAge); return u && isOwner(u.id) ? u : null; };
+// Почему не пустили: Telegram подтвердил человека, но его номера нет в MK_TG_USERS ('access'), или нет ни данных Telegram, ни верного кода ('code').
+export const whyNot = (req, body) => initUser(req.headers['x-mk-init'] || body?.init) ? 'access' : 'code';
 
 // Кто пришёл в приложение: внутри Telegram по данным запуска, вне Telegram по коду доступа (тогда это первый владелец).
 // Возвращает номер человека в Telegram строкой или null.

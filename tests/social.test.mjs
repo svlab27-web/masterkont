@@ -163,3 +163,19 @@ test('уведомление: чужая подпись, старое время
   assert.equal((await hookCall(raw, 'garbage')).code, 401);
   assert.equal(checkSig(Buffer.from('x'), 't=1,v1=ab'), false);
 });
+test('нет доступа: Telegram подтвердил человека, но его номера нет в списке, сервер отвечает access, а не auth или code (22.12)', async () => {
+  const { whyNot, checkInit, initUser } = await imp('api/_tg.js');
+  const stranger = initFor(333);
+  assert.equal(initUser(stranger)?.id, 333); assert.equal(checkInit(stranger), null); assert.equal(checkInit(own)?.id, 111);
+  assert.equal(whyNot({ headers: { 'x-mk-init': stranger } }), 'access');
+  assert.equal(whyNot({ headers: {} }, { init: stranger }), 'access');
+  assert.equal(whyNot({ headers: { 'x-mk-init': stranger.replace(/hash=\w+/, 'hash=00') } }), 'code', 'подделанная подпись: просто нет входа');
+  let r = await call(mini, { act: 'state', init: stranger }); assert.equal(r.code, 403); assert.equal(r.body.error, 'access');
+  r = await call(mini, { act: 'state', init: 'user=1&hash=x' }); assert.equal(r.code, 401); assert.equal(r.body.error, 'auth');
+  Object.assign(process.env, { AI_KEY: 'k', MK_CODE: 'код' });
+  const { default: ideas } = await imp('api/ideas.js');
+  const ask = async headers => { const res = resMock(); await ideas({ method: 'POST', headers, body: { mode: 'ideas', niche: 'сон' } }, res); return res; };
+  r = await ask({ 'x-mk-init': stranger }); assert.equal(r.code, 401); assert.equal(r.body.error, 'access');
+  r = await ask({}); assert.equal(r.body.error, 'code');
+  delete process.env.AI_KEY; delete process.env.MK_CODE;
+});

@@ -4,7 +4,7 @@
 // Каждый запрос несёт данные запуска из Telegram (init): так сервер знает, что приложение открыл владелец из своего бота.
 // Ещё здесь автопостинг в Instagram, TikTok и Threads через Postproxy (act 'social' и 'socialstate', см. _pp.js).
 import { handleUpload } from '@vercel/blob/client';
-import { tg, checkInit, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
+import { tg, checkInit, initUser, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
 import { pp, groupOf, profilesOf, postState, ppPostPath, NETS } from './_pp.js';
 import { tgHtml, tgPlain, tgMarked } from '../tgfmt.js';
 import { saveHist, postOf } from './_hist.js';
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     } catch (e) { return no(e.message === 'auth' ? 401 : 400, e.message === 'auth' ? 'auth' : 'upload'); }
   }
 
-  const user = checkInit(b.init); if (!user) return no(401, 'auth');
+  const user = checkInit(b.init); if (!user) return initUser(b.init) ? no(403, 'access') : no(401, 'auth'); // access: Telegram подтвердил человека, но доступа ему не дали
   // Журнал загрузки с телефона (отладка 20.12): только шаг, тип и размер файлов, без имён и содержимого.
   if (b.act === 'log') { console.log('client', user.id, String(b.v || '').slice(0, 12), String(b.at || ''), String(b.ev || '').slice(0, 20), JSON.stringify(b.data || {}).slice(0, 700)); return res.status(200).json({ ok: true }); }
   if (b.act === 'state') {

@@ -1,7 +1,7 @@
 // Диктовка внутри Telegram: встроенный браузер Telegram сам речь не распознаёт, поэтому приложение присылает запись сюда.
 // Запись приходит телом запроса (до 4 МБ), тип в заголовке x-mk-type. Ответ: {lines: [...]}.
 import { transcribe, STT_TYPES } from './_stt.js';
-import { who, ORIGIN } from './_tg.js';
+import { who, whyNot, ORIGIN } from './_tg.js';
 const HOUR = 60, MAX = 4 * 1024 * 1024, hits = [];
 
 async function body(req) {
@@ -18,7 +18,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return no(405, 'method');
   if (!process.env.GEMINI_KEY || !process.env.MK_CODE) return no(503, 'setup');
-  if (!who(req)) return no(401, 'code');
+  if (!who(req)) return no(401, whyNot(req));
   const type = String(req.headers['x-mk-type'] || '').split(';')[0].trim();
   if (!STT_TYPES.includes(type)) return no(400, 'type');
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();

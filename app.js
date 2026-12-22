@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221135';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221135';
-import { listen, record, browserCanListen } from './voice.js?v=2612221135';
-import { NICHES, IDEAS } from './ideas.js?v=2612221135';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612221135';
-import { edAttach } from './postedit.js?v=2612221135';
-import { ANGLES } from './angles.js?v=2612221135';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221449';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221449';
+import { listen, record, browserCanListen } from './voice.js?v=2612221449';
+import { NICHES, IDEAS } from './ideas.js?v=2612221449';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612221449';
+import { edAttach } from './postedit.js?v=2612221449';
+import { ANGLES } from './angles.js?v=2612221449';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -230,7 +230,7 @@ const V = {
   home() {
     const can = S.scenes.length > 1, car = S.dest === 'carousel', P = PALETTES[S.pal];
     const item = (act, v, icon, b, span) => `<button class="go" data-act="${act}" data-v="${v}"><i>${icon}</i><div><b>${b}</b><span>${span}</span></div></button>`;
-    app.innerHTML = `<h1>Я твой контент-конвейер</h1><p>От идеи до готового рилса, карусели и поста: твоими словами и в твоём стиле.</p>
+    app.innerHTML = `<h1>Я твой контент-конвейер</h1><p>От идеи до готового рилса, карусели и поста: твоими словами и в твоём стиле.</p><div id="acc">${noAccess ? accessNote() : ''}</div>
     ${result ? `<button class="go main" data-act="go" data-v="publish"><i>▶</i><div><b>Готовый ролик</b><span>${Math.round(result.sec)} сек. ${INIT() ? 'Прислать себе в чат или опубликовать в канал' : 'Сохранить или отправить в соцсеть'}</span></div></button>` : ''}
     ${can ? `<button class="go${result ? '' : ' main'}" data-act="go" data-v="${car ? 'carousel' : 'text'}"><i>✎</i><div><b>Продолжить черновик</b><span>${car ? 'Карусель: ' : ''}${esc(S.scenes[0].text)}</span></div></button>` : ''}
     ${item('go', 'ideas', BULB, 'Идеи на сегодня', 'Темы под твой блог и пример текста')}
@@ -242,6 +242,7 @@ const V = {
     ${AI ? item('go', 'post', LINES, 'Текст', 'Пост для канала твоим голосом') : ''}
     ${AI ? item('drawFrom', 'home', PIC, 'Картинка', 'Нарисую по описанию, без надписей') : ''}
     ${item('go', 'pub', SEND, 'Публикация', 'Канал в Telegram, ролик и карусель')}`;
+    if (INIT() && chan === undefined) checkChan(); // внутри Telegram сразу видно, есть ли доступ
   },
   idea() {
     const h = hooks(), car = S.dest === 'carousel';
@@ -297,7 +298,7 @@ const V = {
     const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['th', 'Threads', 500], ['tg', 'Telegram', 4096]], can = result && navigator.canShare?.({ files: [result.file] });
     app.innerHTML = `<h2>Готовый ролик</h2><p class="mut">${INIT() ? 'Ролик ждёт на главной до следующей сборки. Чтобы он остался насовсем, пришли его себе в чат.' : 'Ролик ждёт на главной до следующей сборки или правки.'}</p><div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
     ${INIT() ? `<button class="btn alt wide" data-act="tome">Прислать ролик мне в чат</button><p class="mut" style="margin-top:8px">Внутри Telegram кнопка «Сохранить» не работает. Ролик придёт в чат с ботом, оттуда его можно сохранить.</p><div id="mebox"></div>` : '<button class="btn alt wide" data-act="dl">Сохранить видео</button>'}
-    <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea><button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
+    <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea>${k === 'tg' ? '<p class="mut" style="margin-top:6px">Звёздочки ** в Telegram станут жирным шрифтом, в посте их не видно.</p>' : ''}<button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
     ${INIT() ? socSection('video') : '<div class="note">Автопостинг в Instagram, TikTok и Threads работает, когда Мастерконт открыт из бота в Telegram. Здесь ролик можно сохранить или отправить через меню телефона.</div>'}`;
     app.querySelectorAll('[data-cap]').forEach(count); if (INIT() && chan === undefined) checkChan();
     foot(`<button class="btn alt" data-act="go" data-v="carousel">Сделать карусель</button><button class="btn" data-act="go" data-v="home">Готово</button>`);
@@ -417,6 +418,7 @@ V.pub = () => {
 };
 const chanNote = () => !INIT() ? '<div class="note">Публикация в канал работает, когда Мастерконт открыт из бота в Telegram.</div>'
   : chan === undefined ? '<p class="mut">Проверяю, подключён ли канал…</p>'
+  : noAccess ? accessNote()
   : chan ? `<div class="note">Подключён канал «${esc(chan.title)}». Ролики, карусели и посты уходят туда кнопкой «В канал».</div>`
   : '<div class="note">Канал ещё не подключён. Сделай бота администратором своего канала с правом публиковать сообщения или перешли боту любой пост из канала. Потом нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>';
 const colors = () => `<div class="chips">${COLORS.map(c => `<button class="sw ${c === S.color ? 'on' : ''}" style="background:${c}" data-act="color" data-v="${c}" aria-label="Цвет ${c}"></button>`).join('')}<label class="sw own ${COLORS.includes(S.color) ? '' : 'on'}" title="Свой цвет"><input type="color" data-color value="${S.color}" aria-label="Свой цвет"></label></div>`;
@@ -495,7 +497,10 @@ function lighter() { if (busy || !result) return; const sc = lighterScale(); go(
 const dl = (blob, name) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
 
 /* ---------- публикация в канал Telegram ---------- */
-let chan, daily; // chan: undefined ещё не спрашивали, null не подключён, {title} подключён; daily: утренние идеи {on, niche}
+let chan, daily, noAccess = false; // chan: undefined ещё не спрашивали, null не подключён, {title} подключён; daily: утренние идеи {on, niche}
+// noAccess: Telegram подтвердил человека, но его номера нет в списке владельцев. Номер он отправляет тому, кто дал ему Мастерконт.
+const myId = () => String(TG()?.initDataUnsafe?.user?.id || '');
+const accessNote = () => `<div class="note"><b>Доступа к Мастерконту пока нет.</b> ${myId() ? `Твой номер в Telegram: <b>${esc(myId())}</b>. Отправь его тому, кто дал тебе Мастерконт.` : 'Напиши тому, кто дал тебе Мастерконт.'} Когда тебя добавят, закрой Мастерконт и открой снова из бота.</div>${myId() ? '<button class="btn alt wide" data-act="copyId" style="margin-bottom:14px">Скопировать номер</button>' : ''}`;
 const MB = 1048576, POST_ERR = {
   auth: 'Telegram не подтвердил, что это ты. Закрой Мастерконт и открой его снова из бота.',
   channel: 'Канал не подключён. Сделай бота администратором канала с правом публиковать сообщения.',
@@ -508,6 +513,7 @@ function pubBox(err) {
   if (!INIT()) return `<div class="note">Публикация в канал работает, когда Мастерконт открыт из бота в Telegram.</div>`;
   if (result?.posted) return `<div class="note">Ролик вышел в канале «${esc(result.posted.title)}».</div><button class="btn alt wide" data-act="openpost">Открыть пост</button>`;
   if (chan === undefined) return `<p class="mut">Проверяю, подключён ли канал…</p>`;
+  if (noAccess) return accessNote();
   if (!chan) return `<div class="note">Канал ещё не подключён. Сделай бота администратором своего канала с правом публиковать сообщения или перешли боту любой пост из канала. Потом нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
   const why = !result.mp4 ? 'Telegram принимает ролик только в MP4, а этот браузер записал WebM.' : '';
   if (!why && result.blob.size > 50 * MB) return `${err ? `<p class="note warn">${err}</p>` : ''}${bigNote()}`;
@@ -516,6 +522,7 @@ function pubBox(err) {
 const repub = err => { const b = $('#tgpub'); if (b && screen === 'publish') b.innerHTML = pubBox(err); if (b && screen === 'pub') b.innerHTML = chanNote() + (err ? `<p class="note warn">${err}</p>` : ''); };
 async function checkChan() {
   let d; try { d = await mini({ act: 'state' }); } catch { d = { error: 'net' }; }
+  noAccess = d.error === 'access'; const acc = $('#acc'); if (acc) acc.innerHTML = noAccess ? accessNote() : '';
   chan = d.error ? (d.error === 'net' ? undefined : null) : d.channel; if (!d.error) daily = d.daily || { on: false, niche: '' }; if (screen === 'carousel') carFoot(); if (screen === 'post') { postFoot(); pacc(); }
   soc = d.error ? (d.error === 'net' ? { error: 'net' } : null) : d.socials ?? null; resoc();
   const dl = $('#dly'); if (dl && daily) { dl.disabled = false; dl.checked = daily.on; }
@@ -541,7 +548,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612221135');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612221449');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -568,6 +575,7 @@ const socSection = kind => {
 const resoc = () => { const k = screen === 'carousel' ? 'slides' : 'video', b = $('#socbox'); if (b) b.innerHTML = socBox(k); const s = $('#socst'); if (s) s.innerHTML = socStatus(k); };
 function socBox(kind) {
   if (soc === undefined) return '<p class="mut">Проверяю, подключены ли соцсети…</p>';
+  if (noAccess) return '<p class="mut">Автопостинг откроется вместе с доступом.</p>';
   if (!soc) return '<div class="note">Автопостинг пока не подключён. Ролик можно отправить через меню телефона, подписи готовы выше.</div>';
   if (soc.error) return `<div class="note warn">${soc.error === 'ppkey' ? SOC_ERR.ppkey : soc.error === 'net' ? POST_ERR.net : 'Postproxy не ответил, не знаю, какие соцсети подключены.'}</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
   const on = NETS.filter(([k]) => soc.nets?.[k]);
@@ -710,6 +718,7 @@ async function ask(body, wait, url = AI, where = '#aiBox') {
   if (asking) return null; asking = true; const box = $(where); if (wait) box.innerHTML = `<p class="note" role="status">${wait} Обычно это занимает меньше минуты.</p>`;
   let d; try { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify(body) }); d = await r.json(); } catch { d = { error: 'net' }; }
   asking = false; if (!$(where)) return null; box.innerHTML = ''; if (!d.error) return url === AI && d.ideas ? d.ideas : d;
+  if (d.error === 'access') { noAccess = true; box.innerHTML = accessNote(); return null; }
   box.innerHTML = d.error === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>` : `<p class="note warn">${AI_ERR[d.error] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
   return null;
 }
@@ -774,7 +783,7 @@ const TONE = {
 /* ---------- диктовка ---------- */
 let ear = null;
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
-const STT_ERR = { setup: 'Распознавание голоса ещё настраивается.', limit: 'Сейчас слишком много записей. Попробуй через минуту.', silent: 'Не расслышал речь. Попробуй ещё раз, чуть ближе к микрофону.', big: 'Запись слишком длинная. Раздели мысль на части покороче.', code: 'Распознавание работает, когда Мастерконт открыт из бота.' };
+const STT_ERR = { access: 'Доступа к Мастерконту пока нет.', setup: 'Распознавание голоса ещё настраивается.', limit: 'Сейчас слишком много записей. Попробуй через минуту.', silent: 'Не расслышал речь. Попробуй ещё раз, чуть ближе к микрофону.', big: 'Запись слишком длинная. Раздели мысль на части покороче.', code: 'Распознавание работает, когда Мастерконт открыт из бота.' };
 const mmss0 = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 async function sendVoice(wav) {
   let r, d; try { r = await fetch(API + '/api/stt', { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-mk-type': 'audio/wav', ...auth() }, body: wav }); d = await r.json().catch(() => ({})); } catch { d = { error: 'net' }; }
@@ -808,7 +817,7 @@ function dict(v) {
       },
       onFail(code) { if (ear !== me) return; set('Запись не включилась', `${FAIL[code] || 'Здесь запись звука недоступна.'} ${KEYS}`, false); $('#vk').hidden = false; $('#vp').hidden = true; },
     });
-    ear = Object.assign(me, r, { end() { clearTimeout(slow); }, failed(why) { set('Не получилось распознать', STT_ERR[why] || 'Проверь интернет и нажми «Отправить ещё раз».', false); $('#vr').hidden = ['silent', 'big', 'code', 'setup'].includes(why); $('#vk').hidden = why !== 'setup'; $('#vo').disabled = true; } });
+    ear = Object.assign(me, r, { end() { clearTimeout(slow); }, failed(why) { set('Не получилось распознать', STT_ERR[why] || 'Проверь интернет и нажми «Отправить ещё раз».', false); $('#vr').hidden = ['silent', 'big', 'code', 'setup', 'access'].includes(why); $('#vk').hidden = why !== 'setup'; $('#vo').disabled = true; } });
     $('#ear [data-act="earNo"]').focus(); return;
   }
   const l = listen({
@@ -932,6 +941,7 @@ const A = {
   dl: () => dl(result.blob, result.file.name),
   post, tome, lighter, slidesme, slideschan, social, openext(v) { if (!v) return; try { TG().openLink(v); } catch { open(v, "_blank"); } }, openlink() { if (lastLink) try { TG().openTelegramLink(lastLink); } catch { open(lastLink, '_blank'); } }, closeapp() { try { TG().close(); } catch {} }, chan() { chan = undefined; soc = undefined; repub(); resoc(); checkChan(); },
   openpost() { const l = result?.posted?.link; if (!l) return; try { TG().openTelegramLink(l); } catch { open(l, '_blank'); } },
+  async copyId() { try { await navigator.clipboard.writeText(myId()); toast('Номер скопирован'); } catch { toast(`Твой номер: ${myId()}`); } },
   async copy(v) { try { await navigator.clipboard.writeText(S.caps[v]); toast('Подпись скопирована'); } catch { const t = app.querySelector(`[data-cap="${v}"]`); t.focus(); t.select(); toast('Подпись выделена. Теперь скопируй её обычным способом.'); } },
   async slides() {
     const cs = [...app.querySelectorAll('.slides canvas')], fs = await Promise.all(cs.map((c, i) => new Promise(r => c.toBlob(b => r(new File([b], `slide-${i + 1}.png`, { type: 'image/png' })), 'image/png'))));
@@ -945,10 +955,11 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612221135'), TP = () => import('./talkplay.js?v=2612221135');
+const TK = () => import('./talk.js?v=2612221449'), TP = () => import('./talkplay.js?v=2612221449');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
+  access: 'Доступа к Мастерконту пока нет.',
   long: 'Видео длиннее 3 минут. Сними покороче или обрежь его в галерее.', silent: 'Не слышно речи. Проверь, что микрофон не закрыт, и сними ещё раз.',
   decode: 'Не получилось достать звук из этого видео. Попробуй снять заново прямо здесь, кнопкой «Снять видео».', big: 'Видео слишком большое. Сними покороче, до 3 минут.',
   limit: 'Сейчас слишком много записей. Попробуй через минуту.', setup: 'Расшифровка речи ещё настраивается.', code: 'Расшифровка работает, когда Мастерконт открыт из бота или по коду доступа.',

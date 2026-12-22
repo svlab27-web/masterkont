@@ -4,7 +4,7 @@
 // POST с JSON {act:'broll', segs} — перебивки с вариантами видео; {act:'stock', q, page, n, kind, lite} — поиск в фотобанке своими словами;
 // {act:'stockfile', url} — файл из фотобанка, если браузеру его напрямую не дают.
 import { transcribe, edit, broll, stock, stockFile, stockSite, KINDS } from './_talk.js';
-import { who, ORIGIN, isOwner } from './_tg.js';
+import { who, whyNot, ORIGIN, isOwner } from './_tg.js';
 const MAX = 4.4 * 1024 * 1024, hits = [];
 // Vercel сам разбирает тело: JSON отдаёт объектом, двоичное тело буфером. Без помощника (проверки) читаем поток.
 async function raw(req) {
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return no(405, 'method');
   if (!process.env.GEMINI_KEY || !process.env.MK_CODE) return no(503, 'setup');
-  const uid = who(req); if (!uid) return no(401, 'code');
+  const uid = who(req); if (!uid) return no(401, whyNot(req));
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
   if (hits.length >= 80) return no(429, 'limit'); hits.push(now);
   const buf = await raw(req); if (!buf) return no(413, 'big');

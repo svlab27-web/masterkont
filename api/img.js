@@ -3,7 +3,7 @@
 // модель FLUX.1 schnell из бесплатного дневного запаса Cloudflare (10 000 «нейронов» в день, это около сотни картинок).
 // POST {act:'draw', q, kind:'photo'|'art'} → {img: 'data:image/jpeg;base64,…', alt, left}; {act:'left'} → {left, day}.
 // Переменные Vercel: CF_ACCOUNT_ID (номер аккаунта Cloudflare), CF_AI_TOKEN (ключ Workers AI), MK_IMG_DAY (лимит в день, по умолчанию 10).
-import { who, ORIGIN, readJSON, writeJSON } from './_tg.js';
+import { who, whyNot, ORIGIN, readJSON, writeJSON } from './_tg.js';
 import { chat } from './_ai.js';
 
 const MODEL = process.env.CF_IMG_MODEL || '@cf/black-forest-labs/flux-1-schnell';
@@ -70,7 +70,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return no(405, 'method');
   if (!process.env.CF_ACCOUNT_ID || !process.env.CF_AI_TOKEN) return no(503, 'imgsetup');
   const b = req.body && typeof req.body === 'object' ? req.body : {};
-  const uid = who(req, b); if (!uid) return no(401, 'code');
+  const uid = who(req, b); if (!uid) return no(401, whyNot(req, b));
   const used = async () => (await readJSON(countPath(uid)))?.n || 0;
   if (b.act === 'left') return res.status(200).json({ left: Math.max(0, day() - await used()), day: day() });
   if (b.act !== 'draw') return no(400, 'act');

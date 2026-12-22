@@ -1,7 +1,7 @@
 // Серверная функция (Vercel): просит ИИ придумать идеи, текст для слайдов, сценарий ролика или пост языковым стилем автора. Ключ живёт только на сервере.
 // Переменные окружения: AI_KEY, MK_CODE (код доступа), по желанию AI_URL и AI_MODEL.
 import { askAI, loadStyle, MODES, tidyPost } from './_ai.js';
-import { who } from './_tg.js';
+import { who, whyNot } from './_tg.js';
 import { loadHist, saveHist } from './_hist.js';
 const ORIGIN = 'https://svlab27-web.github.io', HOUR = 40, hits = [];
 
@@ -14,7 +14,7 @@ export default async function handler(req, res) {
   const { AI_KEY, MK_CODE } = process.env;
   if (!AI_KEY || !MK_CODE) return no(503, 'setup');
   const uid = who(req); // код доступа или, внутри Telegram, данные запуска из бота владельца
-  if (!uid) return no(401, 'code');
+  if (!uid) return no(401, whyNot(req));
   // mode: ideas (4 идеи по теме блога niche), text (слайды), scenario (сценарий по кадрам), post (пост для канала): по теме topic и мыслям said.
   // Без mode, как раньше, это ideas.
   // fmt: оформить готовый текст поста text (жирный, плашки, абзацы), слова автора не меняются.

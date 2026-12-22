@@ -1,7 +1,7 @@
 // Языковой стиль автора: собрать из постов или ответов на вопросы, показать, сохранить, удалить.
 // Стиль хранится закрыто в хранилище, у каждого человека свой. Особые правила (поиск причины, научные факты) отсюда не меняются.
 import { buildStyle, cleanStyle, hasStyle, loadStyle, ownerStyle, STYLE_QUESTIONS } from './_ai.js';
-import { who, writeJSON, remove, stylePath, ORIGIN } from './_tg.js';
+import { who, whyNot, writeJSON, remove, stylePath, ORIGIN } from './_tg.js';
 const HOUR = 15, hits = [];
 
 export default async function handler(req, res) {
@@ -12,7 +12,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return no(405, 'method');
   if (!process.env.MK_CODE || !process.env.AI_KEY) return no(503, 'setup');
   const b = req.body && typeof req.body === 'object' ? req.body : {}, uid = who(req, b);
-  if (!uid) return no(401, 'code');
+  if (!uid) return no(401, whyNot(req, b));
   const path = stylePath(uid), had = await loadStyle(uid);
   const show = st => (hasStyle(st) ? { ...st } : null);
   if (b.act === 'get') return res.status(200).json({ style: show(had), questions: STYLE_QUESTIONS });
