@@ -35,6 +35,15 @@ export function repeats(post, recent = [], own = '') {
   for (let i = 0; i < w.length;) { if (!hit[i]) { i++; continue; } let j = i; while (j < w.length && hit[j]) j++; out.push(w.slice(i, j).join(' ')); i = j; }
   return [...new Set(out)].slice(0, 8);
 }
+// Строки поста, в которых есть повтор: редактору проще переписать строку целиком, чем искать оборот.
+export function repeatLines(post, recent = [], own = '') {
+  const rep = repeats(post, recent, own), out = [];
+  for (const l of String(post ?? '').split('\n')) {
+    const t = ` ${toks(l).join(' ')} `, p = rep.filter(r => t.includes(` ${r} `) || r.includes(toks(l).join(' ')) && toks(l).length >= 3);
+    if (p.length) out.push({ line: l.trim(), phrase: p[0] });
+  }
+  return out.slice(0, 6);
+}
 
 // Однотипность внутри поста: плашки с одного слова, строки с одних и тех же двух слов.
 export function sameStarts(post) {
@@ -50,8 +59,7 @@ export function sameStarts(post) {
 export function postIssues(x, recent = [], own = '') {
   const out = [], h = recent.find(r => alike(x?.hook, r?.hook));
   if (h) out.push(`Первая строка похожа на первую строку прошлого поста «${plain(h.hook)}»: напиши другую, другого вида, до 10 слов, с той же мыслью и одной иконкой темы в начале.`);
-  const rep = repeats(x?.post, recent, own);
-  if (rep.length) out.push(`Эти обороты уже были в прошлых постах, скажи эти места другими словами, даже если это любимые слова автора: ${rep.map(s => `«${s}»`).join(', ')}.`);
+  for (const { line, phrase } of repeatLines(x?.post, recent, own)) out.push(`Строка «${line.slice(0, 160)}» повторяет прошлый пост (${phrase}). Перепиши эту строку другими словами с тем же смыслом, даже если это любимые слова автора; оформление строки (плашка, номер, жирный, иконка) сохрани.`);
   out.push(...sameStarts(x?.post).map(s => `${s}: начни одну из них по-другому, смысл сохрани.`));
   return out;
 }

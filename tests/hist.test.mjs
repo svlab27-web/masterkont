@@ -54,7 +54,7 @@ test('пост: угол и прошлые посты в задании, пох�
   const user = seen[0][1].content;
   assert.ok(user.includes('Угол поста «Миф и правда»') && user.includes('<прошлые посты>') && user.includes('Полчаса прогулки перед сном'), user);
   const edit = seen[1][0].content;
-  assert.ok(edit.includes('9. Однотипность') && edit.includes('похожа на первую строку прошлого поста') && edit.includes('«а оно нам надо'), edit);
+  assert.ok(edit.includes('9. Однотипность') && edit.includes('похожа на первую строку прошлого поста') && edit.includes('Строка «А оно нам надо? Нет.» повторяет прошлый пост'), edit);
   assert.equal(x.hook, '🌙 «Без таблетки не усну», а тело уже готово', 'первая похожая строка из трёх пропущена');
   assert.equal(x.angle, 'myth'); assert.equal(x.past, 1, 'приложение показывает, со сколькими постами сверено');
 });
@@ -62,7 +62,7 @@ test('любимый оборот автора, которым начиналс�
   const recent = [{ angle: 'think', hook: '🍫 Сладкое вечером', text: 'Прилетел ко мне вопрос: что делать?' }];
   replies = [{ ideas: [{ topic: 'Сон', hook: '🌙 Сон начинается с обеда', post: 'Прилетел ко мне вопрос про сон.\n\nТекст.', cta: 'Как спишь?' }] }, {}];
   seen = []; await askAI({ mode: 'post', topic: 'сон', angle: 'body', recent, style: { words: 'прилетел ко мне вопрос' } });
-  assert.ok(seen[1][0].content.includes('«прилетел ко мне вопрос'), seen[1][0].content.slice(-600));
+  assert.ok(seen[1][0].content.includes('Строка «Прилетел ко мне вопрос про сон.» повторяет'), seen[1][0].content.slice(-600));
 });
 test('«Подбери сам»: ИИ выбирает из трёх предложенных, чужой ключ не принимается', async () => {
   replies = [{ ideas: [{ topic: 'Сон', angle: 'think', hook: '🌙 Сон начинается с обеда', post: 'Строка.\n\nЕщё строка.', cta: 'Как спишь?' }] }];

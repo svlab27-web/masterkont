@@ -4,7 +4,7 @@ import { studies } from './_pubmed.js';
 import { readJSON, stylePath, owners } from './_tg.js';
 import { numberQuotes, noNumbers } from '../tgfmt.js';
 import { ANGLES } from '../angles.js';
-import { alike, postIssues, pastBlock } from './_hist.js';
+import { alike, postIssues, pastBlock, repeatLines } from './_hist.js';
 
 export const FORMATS = ['steps', 'errors', 'myth', 'story', 'answer', 'before'];
 // ideas: 4 идеи под блог; text: один текст для слайдов; scenario: один сценарий по кадрам; post: один пост для канала.
@@ -385,14 +385,18 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   const own = `${topic}\n${said}`, used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
   // второй проход редактора; если нашлись повторы прошлых постов, ему отдаём время и при сверке фактов (сверке тогда остаётся меньше)
   const issues = mode === 'post' && raw[0] ? postIssues(raw[0], recent, own) : [], rest = () => 55000 - (Date.now() - t0);
-  if (mode === 'post' && raw[0] && rest() > (style?.science ? (issues.length ? 30000 : 40000) : 15000)) raw = [await editPost(raw[0], said, style, Math.min(25000, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues)];
+  const edited = mode === 'post' && !!raw[0] && rest() > (style?.science ? (issues.length ? 30000 : 40000) : 15000);
+  if (edited) raw = [await editPost(raw[0], said, style, Math.min(25000, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues)];
   const ideas = raw.map(x => MAKE[mode](x || {}, picked(x || {}, found, fx), style))
     .filter(x => x.topic && (x.body || x.post) && (!x.shots || x.shots.length >= 4) && (!['story', 'before'].includes(x.format) || x.body.split('\n').filter(l => /…|\.\.\./.test(l)).length >= 3)) // история без многоточий значит выдуманные факты
     .slice(0, one ? 1 : 4);
   if (!ideas.length) throw fail('empty');
   if (mode === 'post') {
     ideas[0].angle = used; ideas[0].past = recent.length;
-    if (recent.some(r => alike(ideas[0].hook, r.hook)) && rest() > (style?.science ? 20000 : 9000)) ideas[0] = await freshHook(ideas[0], recent, style, 8000);
+    const again = recent.some(r => alike(ideas[0].hook, r.hook)), room = rest() > (style?.science ? 20000 : 9000);
+    if (again && room) ideas[0] = await freshHook(ideas[0], recent, style, 8000);
+    // для журнала: сколько прошлых постов, что нашла проверка повторов, что исправлено (без текста поста)
+    console.log('post', JSON.stringify({ past: recent.length, angle: used, issues: issues.length, edited, again, fresh: again && room, left: Math.round(rest() / 1000), still: repeatLines(ideas[0].post, recent, own).length }));
   }
   if (one && style?.science) ideas[0] = await verify(ideas[0], ROWS[mode](ideas[0]), found, said, fx, left(0, 30000), WHAT[mode]);
   return ideas;
