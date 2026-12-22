@@ -51,13 +51,13 @@ export function postIssues(x, recent = [], own = '') {
   const out = [], h = recent.find(r => alike(x?.hook, r?.hook));
   if (h) out.push(`Первая строка похожа на первую строку прошлого поста «${plain(h.hook)}»: напиши другую, другого вида, до 10 слов, с той же мыслью и одной иконкой темы в начале.`);
   const rep = repeats(x?.post, recent, own);
-  if (rep.length) out.push(`Эти обороты уже были в прошлых постах, скажи эти места другими словами: ${rep.map(s => `«${s}»`).join(', ')}.`);
+  if (rep.length) out.push(`Эти обороты уже были в прошлых постах, скажи эти места другими словами, даже если это любимые слова автора: ${rep.map(s => `«${s}»`).join(', ')}.`);
   out.push(...sameStarts(x?.post).map(s => `${s}: начни одну из них по-другому, смысл сохрани.`));
   return out;
 }
 
 // Блок для задания ИИ: первые строки и начала прошлых постов.
-export const pastBlock = recent => recent.length ? `\n<прошлые посты>\nПервые строки: ${recent.map(r => `«${plain(r.hook).slice(0, 120)}»`).join('; ')}\nНачала постов: ${recent.map(r => `«${firstLines(r.text).slice(0, 160)}»`).join('; ')}\n</прошлые посты>` : '';
+export const pastBlock = recent => recent.length ? `\n<прошлые посты>\nНовая первая строка и начало поста не повторяют эти ни словами, ни построением, ни фразой в кавычках.\nПервые строки: ${recent.map(r => `«${plain(r.hook).slice(0, 120)}»`).join('; ')}\nНачала постов: ${recent.map(r => `«${firstLines(r.text).slice(0, 160)}»`).join('; ')}\n</прошлые посты>` : '';
 
 export async function loadHist(uid) {
   if (!uid) return [];

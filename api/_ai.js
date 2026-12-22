@@ -214,7 +214,7 @@ function styleBlock(st) {
   if (st.tone) L.push(`Как говорит автор:\n${st.tone}`);
   if (st.words) L.push(`Любимые слова и обороты автора: ${st.words}. Один, самое большее два на текст и только в прямом значении: слово про обман только там, где кто-то что-то продаёт или обещает, оборот, который подводит итог, только в выводе. Не подходит по смыслу, не ставь.`);
   if (st.avoid) L.push(`Этого автор не пишет никогда: ${st.avoid}`);
-  if (st.sample) L.push(`Пример живой речи автора, повторяй манеру, а не слова: ${st.sample}`);
+  if (st.sample) L.push(`Пример живой речи автора, повторяй манеру, а не слова: его фразы, особенно первую, дословно не бери. ${st.sample}`);
   if (/ирони|шут|\)\)\)/i.test(st.tone + st.sample)) L.push('В манере автора есть ирония: одна строка в тексте с лёгкой иронией, по-доброму, без насмешки над зрителем.');
   if (st.causes) L.push('Каждый текст начинается с поиска причины: первая фраза или первый слайд спрашивает, почему так происходит, дальше идёт причина и только потом что с ней делать. Если в мыслях автора описана ситуация или жалоба клиента, это боль зрителя, а не текст слайдов: на узнавание не больше одного слайда, вопросом или через «если». Не меньше двух слайдов простыми словами объясняют, почему так происходит, как это устроено в теле, и один слайд говорит, что делать.');
   if (st.science) L.push(`Опирайся на научные факты. В <исследования> факты из научных работ, у каждого номер работы. Строй объяснение причины на этих фактах, своими простыми словами, не сильнее, чем сказано в факте. Каждое утверждение о теле и здоровье бери оттуда и укажи номер в sources. Чего нет в исследованиях, не утверждай: перескажи мысль автора, задай вопрос или дай совет. Если без такого факта никак, допиши «(проверить)». Если не уверен, смягчай: «у многих», «часто».\n${MYTHS}`);
@@ -382,15 +382,17 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   const sys = style?.address === 'вы' ? base.replace(/к (зрителю|читателю) обращаешься на «ты»\./, (_, w) => `к ${w} обращаешься на «вы»: все глаголы и местоимения к ${w} на «вы», ни одного «ты» («попробуйте», «у вас», а не «попробуй», «у тебя»).`) : base;
   const out = await chat([{ role: 'system', content: sys + styleBlock(style) }, { role: 'user', content: `${ask}\n${data}` }], { timeout: style?.science ? left(12000, 30000) : 50000 });
   let raw = arr(JSON.parse(out).ideas);
-  const own = `${topic}\n${said}\n${style?.words || ''}`, used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
-  if (mode === 'post' && raw[0] && 55000 - (Date.now() - t0) > (style?.science ? 40000 : 15000)) raw = [await editPost(raw[0], said, style, Math.min(25000, 55000 - (Date.now() - t0) - (style?.science ? 30000 : 5000)), postIssues(raw[0], recent, own))];
+  const own = `${topic}\n${said}`, used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
+  // второй проход редактора; если нашлись повторы прошлых постов, ему отдаём время и при сверке фактов (сверке тогда остаётся меньше)
+  const issues = mode === 'post' && raw[0] ? postIssues(raw[0], recent, own) : [], rest = () => 55000 - (Date.now() - t0);
+  if (mode === 'post' && raw[0] && rest() > (style?.science ? (issues.length ? 30000 : 40000) : 15000)) raw = [await editPost(raw[0], said, style, Math.min(25000, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues)];
   const ideas = raw.map(x => MAKE[mode](x || {}, picked(x || {}, found, fx), style))
     .filter(x => x.topic && (x.body || x.post) && (!x.shots || x.shots.length >= 4) && (!['story', 'before'].includes(x.format) || x.body.split('\n').filter(l => /…|\.\.\./.test(l)).length >= 3)) // история без многоточий значит выдуманные факты
     .slice(0, one ? 1 : 4);
   if (!ideas.length) throw fail('empty');
   if (mode === 'post') {
-    ideas[0].angle = used;
-    if (recent.some(r => alike(ideas[0].hook, r.hook)) && 55000 - (Date.now() - t0) > (style?.science ? 38000 : 9000)) ideas[0] = await freshHook(ideas[0], recent, style, 8000);
+    ideas[0].angle = used; ideas[0].past = recent.length;
+    if (recent.some(r => alike(ideas[0].hook, r.hook)) && rest() > (style?.science ? 20000 : 9000)) ideas[0] = await freshHook(ideas[0], recent, style, 8000);
   }
   if (one && style?.science) ideas[0] = await verify(ideas[0], ROWS[mode](ideas[0]), found, said, fx, left(0, 30000), WHAT[mode]);
   return ideas;
