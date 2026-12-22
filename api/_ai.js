@@ -388,6 +388,9 @@ export async function tidyPost(text) {
     let t; try { t = String(JSON.parse(out).text ?? ''); } catch { continue; }
     if (!/[—–]/.test(src)) t = t.replace(/[ \u00a0][—–][ \u00a0]/g, ' - '); // длинного тире у автора не было: возвращаем его дефис
     t = numberQuotes(t.replace(/\r/g, '').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').replace(/#[\p{L}\d_]+/gu, '').trim().slice(0, 6000)); // эмодзи автора не трогаем, номера плашек в одном виде
+    // плашка должна быть куском текста автора (можно с одной исправленной опечаткой); придуманную ИИ убираем, номера пересчитываем
+    const fromSrc = w => { const need = w.length <= 2 ? w.length : w.length - 1; for (let i = 0; i + w.length <= was.length; i++) { let m = 0; for (let j = 0; j < w.length; j++) m += was[i + j] === w[j]; if (m >= need) return true; } return !w.length; };
+    t = numberQuotes(t.split('\n').filter(l => !/^[ \t]*>/.test(l) || fromSrc(wordsOf(l))).join('\n').replace(/\n{3,}/g, '\n\n').trim());
     const diff = wordDiff(was, wordsOf(t));
     if (t && diff <= allow && links.every(l => t.includes(l))) return t;
     console.log('tidy changed', diff, allow);
