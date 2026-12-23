@@ -1,0 +1,115 @@
+// Запуск: npm test. «Один пост, три соцсети» (api/_spread.js, mode spread в api/ideas.js, поиск работы в api/_pubmed.js). Без сети.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const imp = p => import(new URL('../' + p, import.meta.url).href);
+Object.assign(process.env, { MK_CODE: 'kod', AI_KEY: 'ds', BOT_TOKEN: 'bt', MK_TG_USERS: '111,222' });
+const store = new Map();
+globalThis.__mkBlob = {
+  get: async p => store.has(p) ? { stream: new Response(store.get(p)).body, blob: { url: p } } : null,
+  put: async (p, data) => { store.set(p, data); return { pathname: p }; },
+  del: async p => { store.delete(p); },
+};
+const POST = 'Самая частая жалоба зимой: нет энергии. Уходим на работу в темноте и возвращаемся в темноте. Что попить для энергии? Честно: ничего волшебного. Топлива приходит больше, чем клетки успевают переработать. Короткие перерывы на ходьбу снижают глюкозу после еды (Buffey и др., Sports Medicine, 2022). Железо снизило усталость на 47,7% (Vaucher и др., CMAJ, 2012). Говорят, что 90% людей не хватает витамина D. После еды пройдись 10 минут.';
+const CORE = { topic: 'энергия зимой', idea: 'Топлива с избытком, энергии нет', cause: 'Топлива приходит больше, чем клетки успевают переработать.',
+  claims: [{ text: 'Короткие перерывы на ходьбу снижают глюкозу после еды', who: 'Buffey и др., Sports Medicine, 2022', scope: 'all' },
+    { text: 'Железо снизило усталость на 47,7%', who: 'Vaucher и др., CMAJ, 2012', scope: 'channel', why: 'женщины без анемии' },
+    { text: '90% людей не хватает витамина D', who: '', scope: 'all' }],
+  scenes: ['Уходим на работу в темноте'], advice: ['После еды пройдись 10 минут'], disputes: ['Что попить для энергии?'], specialist: ['железо'] };
+const REELS = { ideas: [{ format: 'myth', topic: 'Энергия зимой', hook: 'Что попить для энергии? Ничего', shots: [1, 2, 3, 4, 5].map(i => ({ shot: 'Кадр ' + i, text: i === 1 ? 'Что попить для энергии? Ничего' : 'Надпись кадра ' + i, say: 'Говорю ' + i })), cta: 'Отправь тому, кто пьёт третий кофе',
+  hooks: [{ kind: 'against', text: 'Что попить для энергии? Ничего' }, { kind: 'contrast', text: 'Топлива с избытком, а сил нет' }, { kind: 'scene', text: 'Темно утром. Темно вечером. Сил нет.' }],
+  caption: 'Энергия зимой: почему её нет, хотя ешь достаточно.\n\nМне написала подписчица, что пьёт третий кофе.\n\n👉 Когда поел, тогда пройдись 10 минут. #энергия https://t.me/x\n\nПолный разбор в канале, ссылка в профиле.', first_comment: 'Источники к ролику:\nBuffey A. и др. Sports Medicine, 2022', tags: ['#энергия зимой', 'усталость'] }] };
+const THREADS = { threads: [
+  { kind: 'question', day: 2, text: 'Во сколько вчера стемнело, когда ты вышла с работы?', chain: ['лишнее'] },
+  { kind: 'claim', day: 1, text: 'Сил нет не от нехватки еды.\nА от избытка топлива.', chain: ['Клетки не успевают.', 'Как у тебя?'] },
+  { kind: 'against', day: 2, text: 'Совет «выпей кофе» я не люблю. Всегда лучше пройтись. Поставь + если согласна', chain: [] },
+  { kind: 'invite', day: 5, text: 'Напиши свой вопрос про энергию зимой, разберу в канале, ссылка в профиле. #энергия', chain: [] },
+  { kind: 'claim', day: 3, text: 'второй claim не нужен', chain: [] }] };
+let sent = [], answer = () => ({}), pm = [];
+const ABS = { 35147898: 'Light walking breaks reduced postprandial glucose and insulin.', 22777991: 'Iron reduced fatigue by 47.7% vs 28.8% in iron-deficient non-anaemic women.' };
+globalThis.fetch = async (url, o = {}) => {
+  url = String(url);
+  if (url.includes('esearch')) { pm.push(decodeURIComponent(url)); const id = url.includes('Buffey') ? '35147898' : url.includes('Vaucher') ? '22777991' : null; return new Response(JSON.stringify({ esearchresult: { idlist: id ? [id] : [] } })); }
+  if (url.includes('efetch')) return new Response(Object.entries(ABS).filter(([id]) => url.includes(id)).map(([id, ab]) => `<PubmedArticle><PMID>${id}</PMID><ArticleTitle>Work ${id}</ArticleTitle><PubDate><Year>2022</Year></PubDate><AbstractText>${ab}</AbstractText></PubmedArticle>`).join(''));
+  const body = o.body ? JSON.parse(o.body) : {}; sent.push(body);
+  return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer(body)) } }] }), { headers: { 'content-type': 'application/json' } });
+};
+const resMock = () => { const r = { code: 0, body: null }; r.setHeader = () => {}; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; return r; }; r.end = () => r; return r; };
+const { spreadCore, spreadReels, spreadThreads, cleanCore, coreBlock, warnOf } = await imp('api/_spread.js');
+const { refOf } = await imp('api/_pubmed.js');
+const { default: ideas } = await imp('api/ideas.js');
+const call = async body => { const res = resMock(); await ideas({ method: 'POST', body, headers: { 'x-mk-code': 'kod' } }, res); return res; };
+const sysOf = b => b.messages[0].content, userOf = b => b.messages.at(-1).content;
+
+test('ссылка на работу: латинская фамилия первого автора и год', () => {
+  assert.deepEqual(refOf('Buffey и др., Sports Medicine, 2022'), { au: 'Buffey', y: '2022' });
+  assert.equal(refOf('ВОЗ, 2023'), null); assert.equal(refOf('Mantantzis и др.'), null);
+});
+
+test('разбор без научной сверки: цифра без источника уходит в «не беру», ниша из карточки', async () => {
+  answer = () => CORE; sent = []; pm = [];
+  const c = await spreadCore({ text: POST, style: null, who: { who: 'Психолог', ok: true } });
+  assert.equal(c.idea, 'Топлива с избытком, энергии нет');
+  assert.deepEqual(c.claims.map(x => x.scope), ['all', 'channel', 'skip']);
+  assert.equal(c.claims[2].why, 'в посте не назван источник');
+  assert.equal(pm.length, 0, 'без science PubMed не ищем');
+  assert.ok(sysOf(sent[0]).includes('нишу видно из <автор>') && !sysOf(sent[0]).includes('здоровье и питание'));
+  assert.ok(userOf(sent[0]).includes('<автор>') && userOf(sent[0]).includes('<пост автора>\nСамая частая'));
+});
+
+test('разбор с научной сверкой: работа найдена по фамилии и году, расхождение уходит в замечания', async () => {
+  answer = b => sysOf(b).startsWith('Ты научный редактор') ? { check: [{ i: 0, ok: true, pmid: '35147898', scope: 'all' }, { i: 1, ok: false, pmid: '22777991', why: 'только у женщин с дефицитом железа' }] } : CORE;
+  sent = []; pm = [];
+  const c = await spreadCore({ text: POST, style: { science: true } });
+  assert.ok(pm.some(u => u.includes('Buffey[1au] AND 2022[dp]')) && pm.some(u => u.includes('Vaucher[1au] AND 2012[dp]')));
+  assert.equal(c.claims[0].scope, 'all'); assert.equal(c.claims[0].pmid, '35147898');
+  assert.equal(c.claims[1].scope, 'skip'); assert.ok(c.claims[1].why.includes('только у женщин'));
+  assert.equal(c.notes.length, 1); assert.ok(c.notes[0].includes('Железо снизило усталость'));
+  assert.ok(sysOf(sent[0]).includes('Правила ниши автора: здоровье и питание'));
+});
+
+test('разбор для ролика и Threads: «везде» можно, «только канал» нельзя, «не беру» не передаём', () => {
+  const b = coreBlock(cleanCore({ ...CORE, claims: [...CORE.claims.slice(0, 2), { ...CORE.claims[2], scope: 'skip' }] }));
+  assert.ok(b.includes('можно брать (scope all):\n- Короткие перерывы'));
+  assert.ok(b.includes('Только для канала (scope channel)') && b.includes('Железо снизило'));
+  assert.ok(!b.includes('витамина D'));
+  assert.equal(cleanCore({ claims: [{ text: 'x', scope: 'evil' }] }).claims[0].scope, 'skip');
+});
+
+test('ролик: три первые фразы, подпись без ссылок, хештегов и выдуманной подписчицы, обращение на «вы»', async () => {
+  answer = () => REELS; sent = [];
+  const r = await spreadReels({ text: POST, core: cleanCore(CORE), style: { address: 'вы' } });
+  assert.equal(r.shots.length, 5); assert.equal(r.hook, r.shots[0].text);
+  assert.deepEqual(r.hooks.map(h => h.kind), ['against', 'contrast', 'scene']);
+  assert.ok(!/#|https?:|t\.me/.test(r.caption), r.caption);
+  assert.ok(!r.caption.includes('Мне написала подписчица'), r.caption);
+  assert.ok(r.caption.startsWith('Энергия зимой'));
+  assert.deepEqual(r.tags, ['энергия зимой', 'усталость']);
+  const s = sysOf(sent[0]);
+  assert.ok(s.includes('Сейчас ты делаешь ролик из готового поста') && s.includes('first_comment') && s.includes('обращаешься на «вы»'));
+  assert.ok(userOf(sent[0]).includes('<разбор>'));
+});
+
+test('Threads: 4 вида по одному, разные дни по порядку, ветка только у claim, без ссылок и хештегов, предупреждения', async () => {
+  answer = () => THREADS; sent = [];
+  const t = await spreadThreads({ text: POST, core: cleanCore(CORE), style: null });
+  assert.deepEqual(t.map(x => x.kind), ['claim', 'question', 'against', 'invite']);
+  assert.deepEqual(t.map(x => x.day), [1, 2, 3, 5]);
+  assert.deepEqual(t[0].chain, ['Клетки не успевают.', 'Как у тебя?']); assert.deepEqual(t[1].chain, []);
+  assert.ok(!t[3].text.includes('#'));
+  assert.ok(t[2].warn.some(w => w.startsWith('Слово-абсолют')) && t[2].warn.some(w => w.startsWith('Просьба о реакции')), t[2].warn.join());
+  assert.deepEqual(warnOf('Сделай это сегодня'), []);
+  assert.ok(sysOf(sent[0]).includes('по одному каждого вида'));
+});
+
+test('сервер: части по очереди, короткий пост и чужая часть не принимаются', async () => {
+  answer = () => CORE;
+  assert.equal((await call({ mode: 'spread', part: 'core', text: 'коротко' })).body.error, 'short');
+  assert.equal((await call({ mode: 'spread', part: 'evil', text: POST })).body.error, 'part');
+  assert.equal((await call({ mode: 'spread', part: 'reels', text: POST })).body.error, 'core');
+  let r = await call({ mode: 'spread', part: 'core', text: POST });
+  assert.equal(r.code, 200); assert.equal(r.body.core.idea, CORE.idea); assert.equal(r.body.by, 'deepseek');
+  answer = () => THREADS;
+  r = await call({ mode: 'spread', part: 'threads', text: POST, core: r.body.core });
+  assert.equal(r.code, 200); assert.equal(r.body.threads.length, 4);
+});

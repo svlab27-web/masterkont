@@ -4,6 +4,7 @@ import { askAI, loadStyle, loadWho, MODES, tidyPost, TRY, TEXT_MODELS, chat } fr
 import { who, whyNot, owners, writeJSON, remove } from './_tg.js';
 import { USER_AI, ownKey, checkKey, seal, aiPath, KEY_RE } from './_claude.js';
 import { loadHist, saveHist } from './_hist.js';
+import { PARTS, spreadCore, spreadReels, spreadThreads, cleanCore } from './_spread.js';
 const ORIGIN = 'https://svlab27-web.github.io', HOUR = 40, hits = [], keyHits = [];
 
 export default async function handler(req, res) {
@@ -37,6 +38,22 @@ export default async function handler(req, res) {
     try { await writeJSON(aiPath(uid), { k: seal(key), at: new Date().toISOString() }); }
     catch (e) { console.error('ai connect save', e.message); return no(502, 'save'); }
     return res.status(200).json({ own: true });
+  }
+  // spread: «Один пост, три соцсети». part core разбирает пост text (и сверяет цифры), reels и threads пишут ролик и посты Threads по разбору core.
+  if (mode === 'spread') {
+    const text = String(b.text ?? '').replace(/\r/g, '').trim().slice(0, 4500), part = b.part;
+    if (!PARTS.includes(part)) return no(400, 'part');
+    if (text.replace(/\s/g, '').length < 200) return no(400, 'short');
+    if (part !== 'core' && !b.core?.idea) return no(400, 'core');
+    const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
+    if (hits.length >= HOUR) return no(429, 'limit'); hits.push(now);
+    const [style, me, key] = store ? await Promise.all([loadStyle(uid), loadWho(uid).catch(() => null), ownKey(uid)]) : [null, null, ''], ctx = { key };
+    const slow = !!key, timeout = slow ? 110000 : 55000, core = part === 'core' ? null : cleanCore(b.core);
+    try {
+      const out = await USER_AI.run(ctx, () => part === 'core' ? spreadCore({ text, style, who: me, timeout }) : part === 'reels' ? spreadReels({ text, core, style, who: me, timeout }) : spreadThreads({ text, core, style, who: me, timeout }));
+      console.log('spread', part, JSON.stringify(part === 'core' ? { claims: out.claims.length, all: out.claims.filter(c => c.scope === 'all').length, skip: out.claims.filter(c => c.scope === 'skip').length, notes: out.notes.length, science: !!style?.science } : part === 'reels' ? { shots: out.shots.length, hooks: out.hooks.length, cap: out.caption.length } : { n: out.length, warn: out.filter(x => x.warn.length).length }));
+      return res.status(200).json({ [part]: out, by: ctx.by || 'deepseek', ...(ctx.fell ? { fell: ctx.fell } : {}) });
+    } catch (e) { console.error('spread', part, e.name, e.message); return no(502, ctx.fell === 'aislow' ? 'aislow' : 'ai'); }
   }
   if (mode !== 'fmt' && !MODES.includes(mode)) return no(400, 'mode');
   // карточка «Кто ты» нужна и идеям (вместо строки «О чём блог»), и текстам: пишем как этот специалист
