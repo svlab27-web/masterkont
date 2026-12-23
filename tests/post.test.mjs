@@ -105,3 +105,13 @@ test('выдуманный вопрос («Прилетел ко мне вопр
   const [y] = await askAI({ mode: 'scenario', topic: 'кофе натощак' }); globalThis.fetch = save;
   assert.equal(y.shots[0].say, 'Частый вопрос: «Кофе натощак вредит желудку?»');
 });
+test('правила ниши «здоровье и питание» только у автора с научной сверкой, общие правила без примеров из питания', async () => {
+  const save = globalThis.fetch, sent = [];
+  globalThis.fetch = async (u, o) => { sent.push(String(o?.body || '')); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Клиенты', hook: 'Один звонок', post: 'Строка один.\n\nСтрока два.', cta: 'А ты?' }] }) } }] })); };
+  await askAI({ mode: 'post', topic: 'клиенты', style: { tone: 'просто' } });
+  const plain = sent.join('\n'); sent.length = 0;
+  await askAI({ mode: 'post', topic: 'сон', style: { tone: 'просто', science: true } }).catch(() => {});
+  const health = sent.join('\n'); globalThis.fetch = save;
+  assert.ok(!plain.includes('Ниша автора: здоровье и питание') && !/🥗|🍫|сыр 🧀|садишься за обед/.test(plain));
+  assert.ok(health.includes('Ниша автора: здоровье и питание') && health.includes('садишься за обед'));
+});

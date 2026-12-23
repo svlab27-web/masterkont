@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231048';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231048';
-import { listen, record, browserCanListen } from './voice.js?v=2612231048';
-import { NICHES, IDEAS } from './ideas.js?v=2612231048';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612231048';
-import { edAttach } from './postedit.js?v=2612231048';
-import { ANGLES } from './angles.js?v=2612231048';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231122';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231122';
+import { listen, record, browserCanListen } from './voice.js?v=2612231122';
+import { NICHES, IDEAS } from './ideas.js?v=2612231122';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612231122';
+import { edAttach } from './postedit.js?v=2612231122';
+import { ANGLES } from './angles.js?v=2612231122';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -138,7 +138,7 @@ async function addFile(file, keep) { // keep: id файла, который уж
 // Поиск в Pixabay через наш сервер; нажатый вариант скачивается на телефон и встаёт в ролик последним, как свой файл.
 let STK = null; // {q, kind: 'video' | 'photo', list, page, busy, added: {id}, load: {id}}
 const stkHtml = () => { const site = STK.list[0]?.site || 'Pixabay';
-  return `<h2>Фотобанк</h2><div class="row brq"><input id="stq" value="${esc(STK.q)}" placeholder="Что показать? Например: салат" aria-label="Что найти в фотобанке"><button class="btn alt" data-act="stfind">Найти</button></div>
+  return `<h2>Фотобанк</h2><div class="row brq"><input id="stq" value="${esc(STK.q)}" placeholder="Что показать? Например: ноутбук на столе" aria-label="Что найти в фотобанке"><button class="btn alt" data-act="stfind">Найти</button></div>
   ${sel([['video', 'Видео'], ['photo', 'Фото']], STK.kind, 'stkind')}
   ${STK.busy && !STK.list.length ? '<p class="mut" role="status">Ищу…</p>' : ''}
   ${STK.list.length ? `<div class="stg">${STK.list.map((v, k) => `<button class="brv${STK.added[v.id] ? ' on' : ''}" data-act="stadd" data-v="${k}" aria-label="${v.kind === 'photo' ? 'Фото' : 'Видео'} ${k + 1}${STK.added[v.id] ? ', уже в ролике' : ''}"><img src="${esc(v.img)}" alt="" loading="lazy">${STK.load[v.id] ? '<i>загружаю…</i>' : STK.added[v.id] ? '<i>✓ в ролике</i>' : v.kind === 'video' ? `<i>${Math.round(v.dur)} с</i>` : ''}</button>`).join('')}</div>
@@ -325,7 +325,7 @@ function drawSlides() {
 V.scenario = () => {
   const x = S.scen;
   app.innerHTML = `<p>Расскажи, о чём ролик, и я распишу его по кадрам: что снять телефоном, какая надпись на экране и что сказать вслух.</p>
-  <label class="f">Тема</label>${says('in-sTopic', 'тема сценария', `<input type="text" data-in="sTopic" placeholder="Например: почему вечером тянет на сладкое" value="${esc(S.sTopic || '')}" maxlength="70" aria-label="Тема сценария">`)}
+  <label class="f">Тема</label>${says('in-sTopic', 'тема сценария', `<input type="text" data-in="sTopic" placeholder="Например: почему клиенты не возвращаются" value="${esc(S.sTopic || '')}" maxlength="70" aria-label="Тема сценария">`)}
   <label class="f" for="ss">Твои мысли</label>${says('in-sSaid', 'мысли для сценария', `<textarea id="ss" data-in="sSaid" rows="4" placeholder="Что хочешь сказать, пример из жизни, вопрос клиента">${esc(S.sSaid || '')}</textarea>`)}
   <label class="f">Формат</label>${sel([['auto', 'Подбери сам'], ...Object.entries(FORMATS).map(([k, f]) => [k, f.n])], S.sFormat || 'auto', 'sFormat')}
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="scenWrite">${x ? 'Другой вариант' : 'Составить сценарий'}</button><div id="aiBox"></div>
@@ -351,7 +351,7 @@ V.post = () => {
   clLoad();
   const x = S.postX;
   app.innerHTML = `<p>Напишу пост для канала ${S.toneOn ? 'твоим языковым стилем' : 'живым языком. Чтобы он звучал как ты, настрой языковой стиль'}.</p>
-  <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: детокс соками, что на самом деле" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
+  <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: зачем учить слова фразами" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
   <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}
   <label class="f">Угол</label>${sel([['auto', 'Подбери сам'], ...ANGLES], S.pAngle || 'auto', 'pAngle')}<p class="mut" style="margin-top:6px">С какой стороны зайти в тему. «Подбери сам» каждый раз берёт угол, которого не было в последних постах. Первые строки и обороты прошлых постов я не повторяю.</p>
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>${byNote(x)}<div id="clbox">${clBox()}</div>
@@ -623,7 +623,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612231048');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612231122');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -1073,7 +1073,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612231048'), TP = () => import('./talkplay.js?v=2612231048');
+const TK = () => import('./talk.js?v=2612231122'), TP = () => import('./talkplay.js?v=2612231122');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1209,7 +1209,7 @@ function tBrHtml() {
       <div class="brl">${B.list.map((v, k) => `<button class="brv${!B.off && !B.own && B.pick === k ? ' on' : ''}" data-act="tbpick" data-v="${i}:${k}" aria-label="Вариант ${k + 1}"><img src="${esc(v.img)}" alt="" loading="lazy">${v.kind === 'photo' ? '<i>фото</i>' : ''}</button>`).join('')}
       <label class="brv own${B.own ? ' on' : ''}">${B.own ? (B.own.kind === 'photo' ? `<img src="${B.own.url}" alt="">` : '') + '<i>своё</i>' : '<span>Своё фото или видео</span>'}<input type="file" accept="image/*,video/*" data-tbown="${i}" hidden></label></div>
       <div class="chips">${TV.bstock && B.q ? `<button class="chip" data-act="tbmore" data-v="${i}">Ещё варианты</button>` : ''}<button class="chip${B.off ? ' on' : ''}" data-act="tboff" data-v="${i}">Без перебивки</button></div>
-      ${TV.bstock ? `<div class="row brq"><input data-tbq="${i}" placeholder="${q ? `Сейчас: ${q}. Найти другое` : 'Что показать? Например: круассан'}" aria-label="Найти видео своими словами"><button class="btn alt" data-act="tbfind" data-v="${i}">Найти</button></div>` : ''}
+      ${TV.bstock ? `<div class="row brq"><input data-tbq="${i}" placeholder="${q ? `Сейчас: ${q}. Найти другое` : 'Что показать? Например: чашка кофе'}" aria-label="Найти видео своими словами"><button class="btn alt" data-act="tbfind" data-v="${i}">Найти</button></div>` : ''}
       <label class="row"><input type="checkbox" data-tbmute="${i}" ${B.mute ? 'checked' : ''}><span>Приглушить цвет, если это «вредное»</span></label>
       ${cur?.by ? `<p class="mut">Автор: ${esc(cur.by)}, ${esc(cur.site || TV.bsite)}</p>` : ''}</div>`;
   };
