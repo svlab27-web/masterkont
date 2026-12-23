@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612221902';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612221902';
-import { listen, record, browserCanListen } from './voice.js?v=2612221902';
-import { NICHES, IDEAS } from './ideas.js?v=2612221902';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612221902';
-import { edAttach } from './postedit.js?v=2612221902';
-import { ANGLES } from './angles.js?v=2612221902';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231048';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231048';
+import { listen, record, browserCanListen } from './voice.js?v=2612231048';
+import { NICHES, IDEAS } from './ideas.js?v=2612231048';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612231048';
+import { edAttach } from './postedit.js?v=2612231048';
+import { ANGLES } from './angles.js?v=2612231048';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -377,23 +377,28 @@ const DRW = { from: 'home', img: '', alt: '', left: null, own: null, day: 10 };
 // CF.tok: ключ живёт в памяти только до конца подключения.
 const CF = { open: false, step: '', hand: false, busy: false, tok: '', err: '', tried: false };
 const CF_ERR = { cftoken: 'Скопирован не тот текст. Нажми в Cloudflare «Copy API Token» и вернись сюда.', cfbad: 'Cloudflare не принял ключ. Создай новый: нажми «Create a Workers AI API Token», потом «Copy API Token».', cfnet: 'Cloudflare сейчас не отвечает. Попробуй через минуту.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', net: 'Нет связи с сервером. Проверь интернет и попробуй ещё раз.' };
+// Telegram не дал прочитать буфер: на компьютере вставляют клавишами, на телефоне долгим нажатием. После вставки ключ проверяется сам (см. 'paste' внизу).
+const DESK = () => { const p = TG()?.platform || 'unknown'; return p !== 'unknown' ? !/^(ios|android)/.test(p) : matchMedia('(pointer: fine)').matches; };
+const pasteHint = what => DESK()
+  ? `Telegram не разрешил прочитать скопированное. Щёлкни в поле ниже и нажми ${/Mac/.test(navigator.userAgent) ? '⌘+V' : 'Ctrl+V'}, и Мастерконт сразу проверит ${what}. В поле будут видны только точки, так и должно быть.`
+  : `Telegram не разрешил прочитать скопированное. Вставь ${what} в поле ниже: нажми на поле, подержи палец и выбери «Вставить». Мастерконт сразу его проверит.`;
 const cfBox = () => {
   if (DRW.own) return `<div class="note">Картинки рисуются из твоего Cloudflare.<br><button class="lnk" data-act="cfOff" style="margin:8px 0 0;padding:0;background:none">Отключить свой Cloudflare</button></div>`;
   if (DRW.own === null) return '';
   const err = CF.err ? `<p class="note warn" role="alert">${esc(CF.err)}</p>` : '';
   if (CF.busy) return '<p class="note" role="status">Проверяю ключ в Cloudflare…</p>';
   const what = CF.step === 'acc' ? 'номер аккаунта' : 'ключ';
-  const hand = CF.hand ? `<p>Телефон не разрешил прочитать скопированное. Вставь ${what} в поле ниже: нажми на поле, подержи палец и выбери «Вставить».</p>
+  const hand = CF.hand ? `<p>${pasteHint(what)}</p>
     <input type="password" id="cfin" autocomplete="off" aria-label="${what}"><button class="btn wide" data-act="cfSend">Подключить</button>` : '';
-  if (CF.step === 'acc') return `<div class="note">${err}<p>Ключ принят, но Мастерконт не нашёл по нему твой аккаунт Cloudflare. На той же странице «Use REST API» скопируй Account ID, это номер твоего аккаунта, и нажми кнопку.</p>
+  if (CF.step === 'acc') return `<div class="note">${err}<p>Ключ принят, но Мастерконт не нашёл по нему твой аккаунт Cloudflare. На той же странице «REST API» скопируй Account ID, это номер твоего аккаунта, и нажми кнопку.</p>
     ${hand || '<button class="btn wide" data-act="cfPaste">Номер аккаунта скопирован</button>'}<button class="lnk" data-act="cfReset" style="margin:10px 0 0;padding:0;background:none">Начать заново</button></div>`;
   if (!CF.open) return `<div class="note"><b>Больше картинок со своим Cloudflare</b><p style="margin:6px 0 8px">Сейчас картинки рисуются из общего запаса Мастерконта, до ${DRW.day} в день. Подключи свой Cloudflare, и у тебя будет свой запас: бесплатно около 95 картинок в день.</p>
     <button class="btn alt wide" data-act="cfOpen">Подключить свой Cloudflare</button></div>`;
   return `<div class="note">${err}<b>Подключить свой Cloudflare</b>
-    <p style="margin:8px 0 4px"><b>1.</b> Зарегистрируйся в Cloudflare, это бесплатно: почта, пароль, подтверждение почты.</p>
+    <p style="margin:8px 0 4px"><b>1.</b> Зарегистрируйся в Cloudflare, это бесплатно: почта, пароль, подтверждение почты. Если аккаунт Cloudflare уже есть, входи тем же способом, что и при регистрации: по почте или через Google, Apple, GitHub.</p>
     <button class="btn alt wide" data-act="openext" data-v="https://dash.cloudflare.com/sign-up/workers-and-pages">Открыть Cloudflare</button>
     <p style="margin:12px 0 4px"><b>2.</b> Открой страницу Workers AI и нажми по очереди:</p>
-    <ul style="margin:0 0 6px;padding-left:22px"><li>«Use REST API»</li><li>«Create a Workers AI API Token»</li><li>«Create API Token»</li><li>«Copy API Token»</li></ul><p style="margin:0 0 6px">Так ты скопируешь ключ.</p>
+    <ul style="margin:0 0 6px;padding-left:22px"><li>«REST API»</li><li>«Create a Workers AI API Token»</li><li>«Create API Token»</li><li>«Copy API Token»</li></ul><p style="margin:0 0 6px">Так ты скопируешь ключ.</p>
     <button class="btn alt wide" data-act="openext" data-v="https://dash.cloudflare.com/?to=/:account/ai/workers-ai">Открыть Workers AI</button>
     <p style="margin:12px 0 4px"><b>3.</b> Вернись сюда и нажми кнопку.</p>
     ${hand || '<button class="btn wide" data-act="cfPaste">Ключ скопирован</button>'}
@@ -415,7 +420,7 @@ const clBox = () => {
   if (CL.own === null) return '';
   const err = CL.err ? `<p class="note warn" role="alert">${esc(CL.err)}</p>` : '';
   if (CL.busy) return '<p class="note" role="status">Проверяю ключ в Anthropic…</p>';
-  const hand = CL.hand ? `<p>Телефон не дал Мастерконту прочитать скопированное. Вставь ключ в поле ниже: нажми на поле, подержи палец, выбери «Вставить» и нажми «Подключить».</p>
+  const hand = CL.hand ? `<p>${pasteHint('ключ')}</p>
     <input type="password" id="clin" autocomplete="off" aria-label="Ключ Anthropic"><button class="btn wide" data-act="clSend">Подключить</button>` : '';
   if (!CL.open) return `<div class="note"><b>Тексты лучше со своим Claude</b><p style="margin:6px 0 8px">Сейчас тексты пишет бесплатный ИИ DeepSeek. Можно подключить свой Claude Sonnet: он пишет живее. Платишь сам, и не нам, а компании Anthropic, которая делает Claude: примерно 10–15 центов за пост.</p>
     <button class="btn alt wide" data-act="clOpen">Подключить свой Claude</button></div>`;
@@ -618,7 +623,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612221902');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612231048');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -787,7 +792,7 @@ let asking = false, lastAI = {};
 // Подключение своего Cloudflare: сначала ключ, потом, если Cloudflare не показал аккаунт, номер аккаунта.
 async function cfSend(t) {
   const acc = CF.step === 'acc';
-  if (acc ? !/^[0-9a-f]{32}$/i.test(t) : !/^[\w.-]{20,300}$/.test(t) || /^[0-9a-f]{32}$/i.test(t)) { CF.err = acc ? 'Скопирован не тот текст. На странице «Use REST API» скопируй Account ID.' : CF_ERR.cftoken; return cfShow(); }
+  if (acc ? !/^[0-9a-f]{32}$/i.test(t) : !/^[\w.-]{20,300}$/.test(t) || /^[0-9a-f]{32}$/i.test(t)) { CF.err = acc ? 'Скопирован не тот текст. На странице «REST API» скопируй Account ID.' : CF_ERR.cftoken; return cfShow(); }
   if (!acc) CF.tok = t;
   CF.busy = true; CF.err = ''; cfShow();
   const d = await imgCall({ act: 'connect', token: CF.tok, ...(acc ? { acc: t } : {}) });
@@ -1068,7 +1073,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612221902'), TP = () => import('./talkplay.js?v=2612221902');
+const TK = () => import('./talk.js?v=2612231048'), TP = () => import('./talkplay.js?v=2612231048');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1335,6 +1340,7 @@ Object.assign(A, {
 function restyle() { if (screen === 'edit') { const t = player.t; reopt(); feed(); player.seek(t); } else { const y = scrollY, x = $('.slides')?.scrollLeft; V[screen](); scrollTo(0, y); if (x) $('.slides').scrollLeft = x; } }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) A[b.dataset.act](b.dataset.v); });
+document.addEventListener('paste', e => { const id = e.target?.id; if (id === 'cfin' || id === 'clin') setTimeout(() => A[id === 'cfin' ? 'cfSend' : 'clSend'](), 0); });
 document.addEventListener('change', e => { if (e.target.matches('[data-color]')) A.color(e.target.value); if (e.target.id === 'dly') setDaily(e.target.checked); });
 document.addEventListener('input', e => {
   if (e.target.dataset.tcap != null && TV) { TV.capEdit[e.target.dataset.tcap] = e.target.value; tTouch(); return; }
