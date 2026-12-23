@@ -1,7 +1,7 @@
 // «Один пост, три соцсети» (концепция стратега 22.12, раздел 5): готовый пост канала раскладывается на ролик для Instagram и TikTok
 // и 4 поста Threads на неделю. Три запроса, каждый укладывается во время функции: core (разбор и сверка), потом reels и threads параллельно.
 // Пост автора ИИ не переписывает: неточность в нём показывается замечанием (notes).
-import { chat, clean, keepLines, dot, styleBlock, whoBlock, NO_DASH, SCENARIO, scenarioIdea, fakeAsks, unFake, addressed } from './_ai.js';
+import { chat, clean, keepLines, dot, styleBlock, whoBlock, NO_DASH, SCENARIO, scenarioIdea, fakeAsks, unFake, addressed, loose } from './_ai.js';
 import { cited } from './_pubmed.js';
 
 export const PARTS = ['core', 'reels', 'threads'];
@@ -60,7 +60,7 @@ export async function spreadCore({ text, style, who, timeout = 50000 }) {
   if (!core.idea) throw fail('empty');
   // Без источника цифру наружу не берём: её можно сказать только как своё наблюдение или вопрос.
   core.claims = core.claims.map(c => c.who ? c : { ...c, scope: 'skip', why: 'в посте не назван источник' });
-  if (style?.science && core.claims.some(c => c.who)) await checkClaims(core, left(40000));
+  if (style?.science && core.claims.some(c => c.who)) await checkClaims(core, left(45000));
   return core;
 }
 // Сверка с PubMed: подтверждённое остаётся со своей меткой, неподтверждённое уходит в «не беру», расхождение с работой в замечания к посту.
@@ -74,7 +74,8 @@ async function checkClaims(core, timeout) {
   let check = null;
   try {
     const lit = works.map(w => `[${w.pmid}] ${w.title} (${w.year}). ${w.abstract}`).join('\n\n');
-    check = arr(JSON.parse(await chat([{ role: 'system', content: CHECK }, { role: 'user', content: `<утверждения>\n${todo.map((x, k) => `${k}. ${x.c.text} (${x.c.who})`).join('\n')}\n</утверждения>\n<для специалиста>\n${core.specialist.join(', ') || 'нет'}\n</для специалиста>\n<исследования>\n${lit}\n</исследования>` }], { max: 3000, temperature: 0, timeout, think: true })).check);
+    // ИИ думает перед ответом, и размышление входит в длину ответа: запас как у сверки постов. Обрезанный ответ разбираем по целым записям.
+    check = arr(loose(await chat([{ role: 'system', content: CHECK }, { role: 'user', content: `<утверждения>\n${todo.map((x, k) => `${k}. ${x.c.text} (${x.c.who})`).join('\n')}\n</утверждения>\n<для специалиста>\n${core.specialist.join(', ') || 'нет'}\n</для специалиста>\n<исследования>\n${lit}\n</исследования>` }], { max: 8000, temperature: 0, timeout, think: true })).check);
   } catch (e) { console.error('spread check', e.message); }
   const ids = new Set(works.map(w => w.pmid)), at = new Map(arr(check).map(r => [Number(r?.i), r]));
   todo.forEach((x, k) => {
