@@ -1,6 +1,6 @@
 // Серверная функция (Vercel): просит ИИ придумать идеи, текст для слайдов, сценарий ролика или пост языковым стилем автора. Ключ живёт только на сервере.
 // Переменные окружения: AI_KEY, MK_CODE (код доступа), по желанию AI_URL и AI_MODEL.
-import { askAI, loadStyle, MODES, tidyPost, TRY, TEXT_MODELS, chat } from './_ai.js';
+import { askAI, loadStyle, loadWho, MODES, tidyPost, TRY, TEXT_MODELS, chat } from './_ai.js';
 import { who, whyNot, owners, writeJSON, remove } from './_tg.js';
 import { USER_AI, ownKey, checkKey, seal, aiPath, KEY_RE } from './_claude.js';
 import { loadHist, saveHist } from './_hist.js';
@@ -39,7 +39,9 @@ export default async function handler(req, res) {
     return res.status(200).json({ own: true });
   }
   if (mode !== 'fmt' && !MODES.includes(mode)) return no(400, 'mode');
-  if (mode === 'fmt' ? !String(b.text ?? '').trim() : mode === 'ideas' ? !String(b.niche ?? '').trim() : !String(b.topic ?? '').trim()) return no(400, 'empty');
+  // карточка «Кто ты» нужна и идеям (вместо строки «О чём блог»), и текстам: пишем как этот специалист
+  const me = store && mode !== 'fmt' ? await loadWho(uid).catch(() => null) : null;
+  if (mode === 'fmt' ? !String(b.text ?? '').trim() : mode === 'ideas' ? !String(b.niche ?? '').trim() && !me?.ok : !String(b.topic ?? '').trim()) return no(400, 'empty');
   if (mode === 'fmt' && String(b.text).length > 6000) return no(400, 'long');
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
   if (hits.length >= HOUR) return no(429, 'limit'); hits.push(now);
@@ -61,7 +63,7 @@ export default async function handler(req, res) {
   // ctx: свой ключ Claude пользователя (если подключён), кто написал главный текст (by) и почему не Claude (fell)
   const [style, recent, key] = store ? await Promise.all([loadStyle(uid), mode === 'post' ? loadHist(uid) : [], ownKey(uid)]) : [null, [], ''], ctx = { key };
   try {
-    const run = () => USER_AI.run(ctx, () => askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style, angle: b.angle, recent }));
+    const run = () => USER_AI.run(ctx, () => askAI({ mode, niche: b.niche, topic: b.topic, said: b.said, format: b.format, seen: Array.isArray(b.seen) ? b.seen : [], style, angle: b.angle, recent, who: me }));
     const probe = test ? { model: b.model, sub: b.sub } : null, t0 = Date.now();
     const ideas = probe ? await TRY.run(probe, run) : await run();
     if (probe) return res.status(200).json({ ideas, model: b.model, prompt: probe.prompt, draft: probe.draft, ms: Date.now() - t0 });

@@ -3,7 +3,7 @@
 // под сообщением кнопки: каждая открывает свою идею в Мастерконте черновиком.
 // Переменные окружения: CRON_SECRET (Vercel сам присылает его в заголовке authorization), BOT_TOKEN, AI_KEY, BLOB_READ_WRITE_TOKEN.
 import crypto from 'node:crypto';
-import { askAI, loadStyle } from './_ai.js';
+import { askAI, loadStyle, loadWho } from './_ai.js';
 import { tg, owners, esc, readJSON, writeJSON, prefsPath, saveDraft, draftUrl } from './_tg.js';
 
 const short = (s, n = 28) => (s.length <= n ? s : `${s.slice(0, n).replace(/[\s,.:;!?]+\S*$/, '')}…`); // тема на кнопке коротко
@@ -11,9 +11,11 @@ const short = (s, n = 28) => (s.length <= n ? s : `${s.slice(0, n).replace(/[\s,
 // Один человек: идеи, черновики, сообщение. Возвращает true, если сообщение ушло.
 async function morning(id) {
   const p = await readJSON(prefsPath(id));
-  if (!p?.daily || !p.niche) return false;
+  if (!p?.daily) return false;
+  const me = await loadWho(id).catch(() => null); // карточка «Кто ты» вместо строки «О чём блог»
+  if (!p.niche && !me?.ok) return false;
   const seen = Array.isArray(p.seen) ? p.seen : [];
-  const ideas = await askAI({ mode: 'ideas', niche: p.niche, seen, style: await loadStyle(id) });
+  const ideas = await askAI({ mode: 'ideas', niche: p.niche, seen, style: await loadStyle(id), who: me });
   const ids = await Promise.all(ideas.map(idea => saveDraft({ idea, from: 'daily' })));
   const list = ideas.map((x, i) => `${i + 1}. <b>${esc(x.topic)}</b>\nПервая фраза: ${esc(x.hook)}`).join('\n\n');
   await tg('sendMessage', {

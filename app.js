@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231122';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231122';
-import { listen, record, browserCanListen } from './voice.js?v=2612231122';
-import { NICHES, IDEAS } from './ideas.js?v=2612231122';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612231122';
-import { edAttach } from './postedit.js?v=2612231122';
-import { ANGLES } from './angles.js?v=2612231122';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231634';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231634';
+import { listen, record, browserCanListen } from './voice.js?v=2612231634';
+import { NICHES, IDEAS } from './ideas.js?v=2612231634';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612231634';
+import { edAttach } from './postedit.js?v=2612231634';
+import { ANGLES } from './angles.js?v=2612231634';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -181,7 +181,7 @@ async function stAdd(k) {
 
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
-const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст', draw: 'Картинка' };
+const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', who: 'Кто ты', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст', draw: 'Картинка' };
 const srcBox = () => srcOf(S);
 const srcOf = X => (X.check?.length ? `<div class="note warn"><b>Проверь перед публикацией</b><ul style="margin:6px 0 0;padding-left:20px">${X.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Подтверждения этому я не нашёл. Проверь или убери из текста.</p></div>` : '') + (X.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${X.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '');
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
@@ -260,10 +260,10 @@ const V = {
   ideas() {
     const card = (x, k) => `<div class="sc idea"><b>${esc(x.topic)}</b><p class="mut">${FORMATS[x.format].n}</p><ol>${[x.hook, ...x.body.split('\n'), x.cta].filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ol>${x.tip ? `<p class="mut">${esc(x.tip)}</p>` : ''}<button class="btn alt wide" data-act="take" data-v="${k}">Взять эту идею</button></div>`;
     if (INIT() && daily === undefined) checkChan();
-    app.innerHTML = `${AI ? `<h2>Придумать под твой блог</h2><label class="f" for="bl">О чём твой блог и для кого</label>${says('in-blog', 'о чём блог', `<textarea id="bl" data-in="blog" rows="2" maxlength="200" placeholder="Например: учу взрослых английскому с нуля">${esc(S.blog)}</textarea>`)}
-    <p class="mut" style="margin-top:6px">Этот текст уйдёт во внешний ИИ-сервис, личных данных в нём не пиши.</p>
+    app.innerHTML = `${AI ? `<h2>Придумать под твой блог</h2>${WH.c === undefined ? '<p class="note" role="status">Загружаю твою карточку…</p>' : whoTop()}<div id="whoBox"></div>
     ${INIT() ? `<label class="tg"><span>Присылать 4 идеи каждое утро в бот, с 8 до 9 по Алматы</span><input type="checkbox" id="dly" ${daily?.on ? 'checked' : ''} ${daily === undefined ? 'disabled' : ''}></label>` : ''}<button class="btn wide" data-act="invent">${S.ai.length ? 'Придумать другие идеи' : 'Придумать идеи'}</button><div id="aiBox"></div>${S.ai.map((x, i) => card(x, 'ai-' + i)).join('')}` : ''}
     <h2>Готовые идеи</h2><p>Выбери направление. В каждой идее уже есть пример текста для слайдов, его можно менять под себя.</p>${sel(NICHES, S.niche, 'niche')}<div style="margin-top:14px">${IDEAS[S.niche].map((x, i) => card(x, S.niche + '-' + i)).join('')}</div>`;
+    if (AI && WH.c === undefined) WHO.whoLoad();
   },
   text() {
     app.innerHTML = `<p>Нажми на слово, чтобы выделить его цветом. Нажми ещё раз, чтобы убрать выделение.</p>
@@ -539,7 +539,7 @@ function go(s) {
   earNo(); player?.stop(); tp?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
   const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = S.dest === 'carousel' && ['idea', 'carousel'].includes(s) ? `Шаг ${s === 'idea' ? 1 : 2} из 2` : i >= 0 && !(result?.talk && ['ok', 'publish'].includes(s)) ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
 }
-$('#back').onclick = () => { if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+$('#back').onclick = () => { if (screen === 'who') return go('ideas'); if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.dataset.cap === 'tg' ? tgPlain(t.value).length : t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
 // Safari и Telegram на айфоне и маке (движок WebKit) не слушают настройку сжатия: ролик 35 с в 1080×1920 весит около 67 МБ,
@@ -623,7 +623,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612231122');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612231634');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -773,8 +773,8 @@ async function sendPost(toChan) {
 }
 // Утренние идеи: включить или выключить, тема блога берётся из поля выше.
 async function setDaily(on) {
-  const box = $('#dly'); if (on && !S.blog.trim()) { box.checked = false; return toast('Сначала напиши, о чём твой блог'); }
-  box.disabled = true; let d; try { d = await mini({ act: 'daily', on, niche: S.blog.trim() }); } catch { d = { error: 'net' }; }
+  const box = $('#dly'); if (on && !WH.c?.ok) { box.checked = false; return toast('Сначала расскажи, кто ты'); }
+  box.disabled = true; let d; try { d = await mini({ act: 'daily', on, niche: (S.blog || '').trim().slice(0, 200) }); } catch { d = { error: 'net' }; }
   box.disabled = false;
   if (d.error) { box.checked = !on; return toast(d.error === 'long' ? 'Описание блога длинное, сократи до 200 знаков' : d.error === 'auth' ? POST_ERR.auth : 'Не получилось сохранить. Попробуй ещё раз.'); }
   daily = d.daily; toast(on ? 'Каждое утро пришлю 4 идеи в чат с ботом' : 'Утренние идеи выключены');
@@ -869,6 +869,71 @@ const TONE = {
   toneGender(v) { toneEdit().gender = v; T.fresh = false; V.tone(); },
 };
 
+/* ---------- кто ты ---------- */
+// Карточка «Кто ты» вместо строки «О чём блог»: по ней ИИ предлагает темы и пишет тексты как этот специалист.
+// WH.c: сохранённая карточка (undefined, пока не загрузили), WH.draft: черновик (собранный или из СНР), WH.mode: '' карточка, 'ask' рассказ о себе, 'edit' правка.
+const WH = { c: undefined, draft: null, mode: '', no: false, retry: 'whoLoad' };
+const WHO_F = [['who', 'Кто ты', 160, 2], ['clients', 'С кем работаешь и с чем к тебе приходят', 400, 3], ['methods', 'Как работаешь', 400, 3], ['skills', 'В чём разбираешься', 400, 3], ['topics', 'О чём пишешь', 400, 3]];
+const whoCard = c => `<div class="sc">${WHO_F.filter(([k]) => c[k]).map(([k, l], i) => `<label class="f"${i ? '' : ' style="margin-top:0"'}>${l}</label><p style="margin:4px 0 0">${esc(c[k])}</p>`).join('')}</div>`;
+const whoTop = () => WH.c?.ok ? `<div class="note"><b>${esc(WH.c.who || 'Твоя карточка «Кто ты»')}</b>${WH.c.topics ? `<br><span class="mut">О чём пишешь: ${esc(WH.c.topics)}</span>` : ''}</div><button class="btn alt wide" data-act="go" data-v="who">Изменить «Кто ты»</button>`
+  : `<button class="go" data-act="go" data-v="who"><i>?</i><div><b>Кто ты</b><span>Расскажи о себе, и я буду предлагать темы под тебя</span></div></button>`;
+const whoEd = () => (WH.draft ||= { ...WH.c });
+V.who = () => {
+  if (WH.c === undefined) { app.innerHTML = '<p class="note" role="status" id="wl">Загружаю…</p><div id="aiBox"></div>'; return void WHO.whoLoad(); }
+  if (WH.mode === 'ask' || (!WH.c && !WH.draft)) {
+    app.innerHTML = `<p>${WH.no ? 'Тогда расскажи' : 'Расскажи'} коротко о себе: кто ты, чем занимаешься, с кем работаешь и в чём разбираешься. Так я смогу предлагать темы и писать тексты под тебя.</p>
+    <label class="f" for="wq">О себе</label>${says('in-whoText', 'о себе', `<textarea id="wq" data-in="whoText" rows="6" maxlength="3000" placeholder="Например: я психолог, работаю со взрослыми, которые устали от тревожности. Помогаю понять, откуда она берётся, и учу с ней справляться">${esc(S.whoText ?? S.blog ?? '')}</textarea>`)}
+    <p class="mut" style="margin-top:6px">Текст уйдёт во внешний ИИ-сервис, поэтому не пиши здесь личных данных.</p>
+    <button class="btn wide" data-act="whoBuild">Собрать карточку</button><div id="aiBox"></div>
+    ${WH.c || WH.draft ? '<button class="btn alt wide" data-act="whoBack" style="margin-top:10px">Вернуться к карточке</button>' : ''}`;
+    return;
+  }
+  if (WH.mode === 'edit') {
+    const d = WH.draft || WH.c;
+    app.innerHTML = `<p>Поправь, что нужно, и сохрани.</p>${WHO_F.map(([k, l, n, r]) => `<label class="f" for="wf-${k}">${l}</label><textarea id="wf-${k}" data-wf="${k}" rows="${r}" maxlength="${n}">${esc(d[k] || '')}</textarea>`).join('')}<div id="aiBox"></div>`;
+    return foot('<button class="btn alt" data-act="whoBack">Отмена</button><button class="btn" data-act="whoSave">Сохранить</button>');
+  }
+  if (WH.draft) {
+    const snr = WH.draft.src === 'snr';
+    app.innerHTML = `<p>${snr ? 'Я собрал карточку по твоей диагностике СНР.' : 'Вот как я тебя понял.'}</p>${whoCard(WH.draft)}
+    <p><b>${snr ? 'Это твоя экспертность? С ней работаем в Мастерконте?' : 'Всё верно?'}</b></p>
+    <div class="row"><button class="btn" data-act="whoSave">Да, верно</button>${snr ? '<button class="btn alt" data-act="whoAsk" data-v="no">Нет, другая</button>' : ''}</div><div id="aiBox"></div>
+    <button class="btn alt wide" data-act="whoEdit" style="margin-top:10px">Изменить</button>`;
+    return;
+  }
+  app.innerHTML = `<p>Вот что я о тебе знаю. На это я опираюсь, когда предлагаю темы и пишу тексты.</p>${whoCard(WH.c)}<div id="aiBox"></div>
+  <button class="btn alt wide" data-act="whoEdit">Изменить</button>
+  <button class="btn alt wide" data-act="whoAsk" style="margin-top:10px">Рассказать о другой экспертности</button>
+  <button class="btn alt wide" data-act="whoDel" style="margin-top:10px">Удалить карточку</button>`;
+};
+const WHO = {
+  async whoLoad() {
+    WH.retry = 'whoLoad'; const d = await ask({ act: 'who' }, '', STYLE_URL(), screen === 'ideas' ? '#whoBox' : '#aiBox'); $('#wl')?.remove(); if (!d) return;
+    WH.c = d.who || null; if (!WH.c && d.snr) WH.draft = { ...d.snr, src: 'snr' };
+    if (screen === 'who' || screen === 'ideas') restyle();
+  },
+  whoAsk(v) { WH.mode = 'ask'; WH.no = v === 'no'; V.who(); scrollTo(0, 0); },
+  whoEdit() { WH.mode = 'edit'; V.who(); scrollTo(0, 0); },
+  whoBack() { WH.mode = ''; WH.no = false; if (WH.c) WH.draft = null; foot(''); V.who(); scrollTo(0, 0); },
+  async whoBuild() {
+    WH.retry = 'whoBuild'; const text = (S.whoText ?? S.blog ?? '').trim();
+    if (text.replace(/\s/g, '').length < 15) return toast('Напиши о себе хотя бы пару фраз');
+    const d = await ask({ act: 'whobuild', text }, 'Собираю карточку…', STYLE_URL()); if (!d?.draft) return;
+    WH.draft = d.draft; WH.mode = ''; WH.no = false; V.who(); scrollTo(0, 0);
+  },
+  async whoSave() {
+    WH.retry = 'whoSave'; const c = WH.draft || WH.c;
+    if (!WHO_F.some(([k]) => (c[k] || '').trim())) return toast('Карточка пустая. Напиши хотя бы, кто ты');
+    const d = await ask({ act: 'whosave', who: c }, 'Сохраняю…', STYLE_URL()); if (!d?.who) return;
+    WH.c = d.who; WH.draft = null; WH.mode = ''; WH.no = false; S.ai = []; save(); foot(''); V.who(); scrollTo(0, 0); toast('Готово. Теперь темы и тексты будут под тебя.');
+  },
+  async whoDel() {
+    if (!(await sure('Удалить карточку «Кто ты»? Пока снова не расскажешь о себе, я буду предлагать темы для всех, а не под тебя.'))) return;
+    WH.retry = 'whoDel'; const d = await ask({ act: 'whodel' }, 'Удаляю…', STYLE_URL()); if (!d) return;
+    WH.c = null; WH.draft = null; WH.mode = ''; V.who(); toast('Карточка удалена');
+  },
+};
+
 /* ---------- диктовка ---------- */
 let ear = null;
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -949,9 +1014,9 @@ const A = {
   async start(v) { if (['new', 'voice', 'ideas', 'carousel'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null, sources: [], check: [] }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; dropAll(); S.made = false; touch(); } if (v !== 'ideas') S.dest = v === 'carousel' ? 'carousel' : 'reels'; save(); go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
   niche(v) { S.niche = v; save(); const y = scrollY; V.ideas(); scrollTo(0, y); },
   take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
-  async invent() { if (!S.blog.trim()) return toast('Напиши, о чём твой блог'); const r = await ask({ mode: 'ideas', niche: S.blog, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
+  async invent() { if (WH.c === undefined) return toast('Секунду, загружаю карточку'); if (!WH.c?.ok) { toast('Сначала расскажи, кто ты'); return go('who'); } const r = await ask({ mode: 'ideas', niche: WH.c.who, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
   async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
-  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'draw' ? 'draw' : 'write'](); },
+  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'who' ? WH.retry : screen === 'draw' ? 'draw' : 'write'](); },
   sFormat(v) { S.sFormat = v; save(); const y = scrollY; V.scenario(); scrollTo(0, y); },
   pAngle(v) { S.pAngle = v; save(); const y = scrollY; V.post(); scrollTo(0, y); },
   async scenWrite() {
@@ -1034,6 +1099,7 @@ const A = {
   postUndo() { if (S.postPrev == null) return; S.postText = S.postPrev; S.postPrev = null; save(); V.post(); toast('Вернул как было'); },
   openurl(v) { try { TG().openLink(v); } catch { open(v, '_blank'); } },
   ...TONE,
+  ...WHO,
   dict, earOk: () => earOk(), earAgain, earNo, earMore() { $('#vm').hidden = true; ear.more(); }, earKeys() { const f = ear.field; earNo(); f()?.focus(); },
   format(v) { S.format = v; save(); V.idea(); }, hook(v) { S.hook = v; S.ownHook = ''; save(); $('#hooks').innerHTML = hookBox(); },
   build() {
@@ -1073,7 +1139,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612231122'), TP = () => import('./talkplay.js?v=2612231122');
+const TK = () => import('./talk.js?v=2612231634'), TP = () => import('./talkplay.js?v=2612231634');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1349,6 +1415,7 @@ document.addEventListener('input', e => {
   if (t.dataset.sc) { const s = S.scenes[t.dataset.sc], was = words(s.text), marked = s.hl.map(i => was[i]); s.text = t.value; const now = words(s.text); s.hl = now.length === was.length ? s.hl : now.map((w, i) => marked.includes(w) ? i : -1).filter(i => i >= 0); S.caps = null; touch(); $('#ws' + t.dataset.sc).innerHTML = chips(t.dataset.sc); lenNote(); if (screen === 'carousel') { clearTimeout(drawSlides.t); drawSlides.t = setTimeout(() => app.querySelectorAll('.slides canvas').length === S.scenes.filter(x => x.text.trim()).length ? drawSlides() : restyle(), 250); } }
   if (t.dataset.cap) { S.caps[t.dataset.cap] = t.value; save(); count(t); }
   if (t.dataset.tf) toneEdit()[t.dataset.tf] = t.value;
+  if (t.dataset.wf) whoEd()[t.dataset.wf] = t.value;
   if (t.dataset.tq) { S.toneAns[t.dataset.tq] = t.value; save(); }
 });
 addEventListener('load', async () => {

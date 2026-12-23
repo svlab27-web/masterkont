@@ -44,6 +44,7 @@ export function who(req, body) {
   return MK_CODE && req.headers['x-mk-code'] === encodeURIComponent(MK_CODE) ? owners()[0] || null : null;
 }
 export const stylePath = id => `styles/${id}.json`; // языковой стиль человека, хранится закрыто
+export const whoPath = id => `profiles/${id}.json`; // карточка «Кто ты»: кто человек, с кем и как работает, хранится закрыто
 
 // Хранилище Vercel Blob, закрытое. Для проверок без сети можно подставить своё через globalThis.__mkBlob.
 const blob = () => globalThis.__mkBlob || import('@vercel/blob');

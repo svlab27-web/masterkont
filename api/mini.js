@@ -4,7 +4,7 @@
 // Каждый запрос несёт данные запуска из Telegram (init): так сервер знает, что приложение открыл владелец из своего бота.
 // Ещё здесь автопостинг в Instagram, TikTok и Threads через Postproxy (act 'social' и 'socialstate', см. _pp.js).
 import { handleUpload } from '@vercel/blob/client';
-import { tg, checkInit, initUser, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath } from './_tg.js';
+import { tg, checkInit, initUser, readJSON, writeJSON, readFile, remove, postLink, ORIGIN, chanPath, prefsPath, whoPath } from './_tg.js';
 import { pp, groupOf, profilesOf, postState, ppPostPath, NETS } from './_pp.js';
 import { tgHtml, tgPlain, tgMarked } from '../tgfmt.js';
 import { saveHist, postOf } from './_hist.js';
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
     const old = (await readJSON(prefsPath(user.id))) || {}, on = b.on === true;
     const niche = b.niche === undefined ? old.niche || '' : String(b.niche ?? '').replace(/\s+/g, ' ').trim();
     if (niche.length > 200) return no(400, 'long');
-    if (on && !niche) return no(400, 'empty');
+    if (on && !niche && !(await readJSON(whoPath(user.id)))?.ok) return no(400, 'empty'); // или подтверждённая карточка «Кто ты»
     try { await writeJSON(prefsPath(user.id), { ...old, daily: on, niche }); } catch (e) { console.error('prefs', e.name, e.message); return no(502, 'store'); }
     return res.status(200).json({ daily: { on, niche } });
   }
