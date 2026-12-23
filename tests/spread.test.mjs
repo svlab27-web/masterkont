@@ -35,11 +35,21 @@ globalThis.fetch = async (url, o = {}) => {
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer(body)) } }] }), { headers: { 'content-type': 'application/json' } });
 };
 const resMock = () => { const r = { code: 0, body: null }; r.setHeader = () => {}; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; return r; }; r.end = () => r; return r; };
-const { spreadCore, spreadReels, spreadThreads, cleanCore, coreBlock, warnOf } = await imp('api/_spread.js');
+const { spreadCore, spreadReels, spreadThreads, cleanCore, coreBlock, warnOf, guardOf, dropBanned } = await imp('api/_spread.js');
 const { refOf } = await imp('api/_pubmed.js');
 const { default: ideas } = await imp('api/ideas.js');
 const call = async body => { const res = resMock(); await ideas({ method: 'POST', body, headers: { 'x-mk-code': 'kod' } }, res); return res; };
 const sysOf = b => b.messages[0].content, userOf = b => b.messages.at(-1).content;
+
+test('защита в коде: цифры, расчёты и пересказ фактов «не беру» и «только в канале» вырезаются, главная мысль и советы остаются', () => {
+  const core = cleanCore({ idea: 'Топлива с избытком, а энергии нет', advice: ['После обеда пройдитесь 10 минут'], scenes: [], disputes: [], claims: [
+    { text: 'Ходьба после еды снижает глюкозу', who: 'Buffey и др., 2022', scope: 'all' },
+    { text: 'Работает формула: сопротивление равно потенциалу, делённому на поток в квадрате. Поток упал вдвое, сопротивление выросло вчетверо. Отсюда оксидативный стресс и воспаление. Топлива с избытком, а энергии нет.', who: 'Picard, 2025', scope: 'skip' },
+    { text: 'При ферритине ниже 50 железо снизило усталость на 47,7%', who: 'Vaucher, 2012', scope: 'channel' }] });
+  const bad = guardOf(core);
+  const s = 'Зимой сил нет. Тут работает формула. Поток упал вдвое. Отсюда оксидативный стресс и воспаление. Топлива с избытком, а энергии нет.\nЖелезо снизило усталость почти наполовину (47,7%). После обеда пройдитесь 10 минут. Ходьба после еды снижает глюкозу.';
+  assert.equal(dropBanned(s, bad), 'Зимой сил нет. Топлива с избытком, а энергии нет.\nПосле обеда пройдитесь 10 минут. Ходьба после еды снижает глюкозу.');
+});
 
 test('ссылка на работу: латинская фамилия первого автора и год', () => {
   assert.deepEqual(refOf('Buffey и др., Sports Medicine, 2022'), { au: 'Buffey', y: '2022' });

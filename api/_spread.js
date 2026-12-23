@@ -24,7 +24,7 @@ export const CORE = `Ты редактор и стратег. Тебе дали 
 Разбери его на части и верни только JSON вида {"topic":"...","idea":"...","cause":"...","claims":[{"text":"...","who":"...","au":"","scope":"all","why":""}],"scenes":["..."],"advice":["..."],"disputes":["..."],"specialist":["..."]}.
 - topic: тема поста словами, которые человек ищет в поиске, до 40 знаков («энергия зимой», «первые клиенты»).
 - idea: главная мысль поста одной строкой до 10 слов. Если в посте есть такая строка, возьми её словами автора.
-- cause: причина, как её объясняет автор (как это устроено в теле, в голове, в деле или в деньгах), 1–2 предложения.
+- cause: причина, как её объясняет автор (как это устроено в теле, в голове, в деле или в деньгах), 1–2 предложения простыми словами, без цифр, формул, расчётов и ссылок на работы.
 - claims: до 8 утверждений с цифрами и фактами из поста, близко к словам автора. who: источник, на который автор ссылается в посте (кто и когда: фамилия и год, журнал, отчёт, закон); если автор не ссылается, who пустой, источник не придумывай. au: если who это научная работа, фамилия её первого автора латиницей, как она пишется в статье (Пикар → Picard), иначе пусто. scope: all, если утверждение верно для широкой аудитории без оговорок и не касается тем из specialist; channel, если оно верно только с условиями (узкая группа людей, одна ситуация, модель или один случай) или касается тем из specialist. why: коротко, почему channel, у all пусто.
 - scenes: до 4 бытовых сцен и фраз читателей из поста, близко к словам автора.
 - advice: до 4 советов «что делать» из поста.
@@ -92,9 +92,26 @@ async function checkClaims(core, timeout) {
     core.notes.push(clean(`«${x.c.text}»: ${why || 'в работе, на которую ты ссылаешься, другой вывод'}`, 300));
   });
 }
-// Разбор для ролика и Threads: факты «везде» можно брать, «только канал» нельзя, по ним можно только спросить. «Не беру» не передаём.
+// Защита в коде: ИИ не всегда слушается запрета, поэтому факты «только в канале» и «не беру» вырезаем сами,
+// и из поста, который уходит на ролик и Threads, и из готовых текстов. Предложение убираем, если в нём цифра
+// или расчёт такого факта («47,7», «вдвое», «формула») или большая часть его слов.
+const TOK = /\d+(?:[.,]\d+)?|(?<![\p{L}])(?:вдвое|втрое|вчетверо|впятеро|вдесятеро|формул\p{L}*)(?![\p{L}])/giu;
+const toks = s => [...String(s ?? '').matchAll(TOK)].map(m => m[0].toLowerCase().replace(',', '.').replace(/^формул.*/, 'формул'));
+const stems = s => new Set((String(s ?? '').toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).map(w => w.slice(0, 5)));
+export function guardOf(core) {
+  const out = core.claims.filter(c => c.scope !== 'all');
+  const free = new Set([...core.claims.filter(c => c.scope === 'all').map(c => c.text), ...core.advice, ...core.scenes].flatMap(toks));
+  const ban = new Set(out.flatMap(c => toks(c.text)).filter(t => !free.has(t) && !/^\d$/.test(t)));
+  const share = (n, w) => [...n].filter(x => w.has(x)).length / n.size;
+  // Факт из нескольких предложений сверяем по каждому; предложение, на котором стоит главная мысль, сцена или совет, не трогаем.
+  const keep = [core.idea, ...core.scenes, ...core.advice, ...core.disputes, ...core.claims.filter(c => c.scope === 'all').map(c => c.text)].map(stems).filter(n => n.size);
+  const near = out.flatMap(c => String(c.text).split(/(?<=[.!?…])\s+/)).map(stems).filter(n => n.size >= 3 && !keep.some(k => share(n, k) >= 0.6 || share(k, n) >= 0.6));
+  return s => { const w = stems(s); return toks(s).some(t => ban.has(t)) || near.some(n => share(n, w) >= 0.6); };
+}
+export const dropBanned = (s, bad) => String(s ?? '').split('\n').map(line => line.split(/(?<=[.!?…])\s+/).filter(x => !bad(x)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+// Разбор для ролика и Threads: факты «везде» можно брать, «только канал» нельзя, по ним можно только спросить. «Не беру» прямым запретом.
 export function coreBlock(c) {
-  const L = [`Главная мысль: ${c.idea}`, c.cause && `Причина: ${c.cause}`];
+  const L = [`Главная мысль: ${c.idea}`, c.cause && `Причина: ${dropBanned(c.cause, guardOf(c))}`];
   const ok = c.claims.filter(x => x.scope === 'all'), ch = c.claims.filter(x => x.scope === 'channel');
   if (ok.length) L.push(`Проверенные факты, их можно брать (scope all):\n${ok.map(x => `- ${x.text}${x.who ? ` (${x.who})` : ''}`).join('\n')}`);
   if (ch.length) L.push(`Только для канала (scope channel), в текст не бери, о теме можно только спросить:\n${ch.map(x => `- ${x.text}${x.why ? ` (${x.why})` : ''}`).join('\n')}`);
@@ -131,15 +148,17 @@ export const dropFake = (t, own) => { let s = unFake(String(t ?? ''), own); for 
 const noLinks = s => String(s ?? '').replace(/https?:\/\/\S+|t\.me\/\S+|#[\p{L}\d_]+/gu, '').replace(/[ \t]+$/gm, '');
 export async function spreadReels({ text, core, style, who, timeout = 50000 }) {
   const sys = addressed(SCENARIO.replace(/\nВ правилах ниже «слайды»/, `\n${FROM_POST}\n${nicheOf(style)}\nВ правилах ниже «слайды»`), style) + `\n${TAG}` + styleBlock(style);
-  const ask = `Составь один сценарий ролика по кадрам из этого поста в том формате, который лучше подходит к нему.\n${whoBlock(who, 220)}${postBlock(text)}\n${coreBlock(core)}`;
+  const bad = guardOf(core);
+  const ask = `Составь один сценарий ролика по кадрам из этого поста в том формате, который лучше подходит к нему.\n${whoBlock(who, 220)}${postBlock(dropBanned(text, bad))}\n${coreBlock(core)}`;
   const raw = JSON.parse(await chat([{ role: 'system', content: sys }, { role: 'user', content: ask }], { max: 4000, timeout, deep: true }));
   const x = arr(raw.ideas)[0] || raw;
   const one = scenarioIdea(x || {}, []);
   if (!one.topic) one.topic = core.topic || core.idea;
   if (one.shots.length < 4) throw fail('empty');
   const own = text;
-  const fix = s => dropFake(s, own);
-  const shots = one.shots.map(s => ({ shot: s.shot, text: fix(s.text), say: fix(s.say) }));
+  const fix = s => dropBanned(dropFake(s, own), bad);
+  const shots = one.shots.map(s => ({ shot: s.shot, text: fix(s.text), say: fix(s.say) })).filter(s => s.text);
+  if (shots.length < 3) throw fail('empty');
   const hooks = arr(x.hooks).map((h, i) => ({ kind: HOOK_KINDS.includes(h?.kind) ? h.kind : HOOK_KINDS[i] || 'contrast', text: dot(clean(fix(typeof h === 'string' ? h : h?.text), 100)) })).filter(h => h.text).slice(0, 3);
   if (!hooks.some(h => h.text === shots[0].text)) hooks.unshift({ kind: hooks[0]?.kind || 'contrast', text: shots[0].text });
   return {
@@ -183,9 +202,10 @@ const WARN = [[/(?<![\p{L}])(всем|всегда|никогда|каждый|�
 export const warnOf = t => WARN.flatMap(([re, say]) => { const m = re.exec(t); return m ? [say(m[0].trim())] : []; });
 export async function spreadThreads({ text, core, style, who, timeout = 50000 }) {
   const sys = addressed(THREADS.replace('{NICHE}', nicheOf(style)), style) + styleBlock(style);
-  const ask = `Сделай 4 поста для Threads из этого поста.\n${whoBlock(who, 220)}${postBlock(text)}\n${coreBlock(core)}`;
+  const bad = guardOf(core);
+  const ask = `Сделай 4 поста для Threads из этого поста.\n${whoBlock(who, 220)}${postBlock(dropBanned(text, bad))}\n${coreBlock(core)}`;
   const raw = arr(JSON.parse(await chat([{ role: 'system', content: sys }, { role: 'user', content: ask }], { max: 3000, timeout, deep: true })).threads);
-  const one = t => keepLines(dropFake(noLinks(t), text), 900);
+  const one = t => keepLines(dropBanned(dropFake(noLinks(t), text), bad), 900);
   let out = raw.map(x => ({ kind: KINDS.includes(x?.kind) ? x.kind : '', day: Math.min(6, Math.max(1, parseInt(x?.day) || 0)), text: one(x?.text), chain: x?.kind === 'claim' ? arr(x.chain).map(one).filter(Boolean).slice(0, 2) : [] }))
     .filter(x => x.kind && x.text);
   out = KINDS.map(k => out.find(x => x.kind === k)).filter(Boolean); // по одному посту каждого вида
