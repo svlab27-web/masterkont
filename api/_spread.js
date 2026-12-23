@@ -99,14 +99,20 @@ const TOK = /\d+(?:[.,]\d+)?|(?<![\p{L}])(?:вдвое|втрое|вчетвер
 const toks = s => [...String(s ?? '').matchAll(TOK)].map(m => m[0].toLowerCase().replace(',', '.').replace(/^формул.*/, 'формул'));
 const stems = s => new Set((String(s ?? '').toLowerCase().match(/[\p{L}\d]{4,}/gu) || []).map(w => w.slice(0, 5)));
 export function guardOf(core) {
-  const out = core.claims.filter(c => c.scope !== 'all');
-  const free = new Set([...core.claims.filter(c => c.scope === 'all').map(c => c.text), ...core.advice, ...core.scenes].flatMap(toks));
-  const ban = new Set(out.flatMap(c => toks(c.text)).filter(t => !free.has(t) && !/^\d$/.test(t)));
+  const out = core.claims.filter(c => c.scope !== 'all'), ok = core.claims.filter(c => c.scope === 'all');
+  const free = new Set([...ok.flatMap(c => [c.text, c.who]), ...core.advice, ...core.scenes].flatMap(toks));
+  // цифры факта и год его работы
+  const ban = new Set(out.flatMap(c => [...toks(c.text), ...toks(c.who)]).filter(t => !free.has(t) && !/^\d$/.test(t)));
+  // фамилии и названия из источника непроверенного факта («Puetz», «Пикар»), если тот же источник не подтвердил другой факт
+  const okWho = new Set(ok.flatMap(c => [...stems(c.who)]));
+  const names = new Set(out.flatMap(c => [...stems(c.who)]).filter(x => !okWho.has(x) && !/^\d+$/.test(x)));
   const share = (n, w) => [...n].filter(x => w.has(x)).length / n.size;
   // Факт из нескольких предложений сверяем по каждому; предложение, на котором стоит главная мысль, сцена или совет, не трогаем.
-  const keep = [core.idea, ...core.scenes, ...core.advice, ...core.disputes, ...core.claims.filter(c => c.scope === 'all').map(c => c.text)].map(stems).filter(n => n.size);
+  // Спорное место бережём, только если оно не пересказ целого непроверенного факта.
+  const disputes = core.disputes.filter(d => !out.some(c => share(stems(c.text), stems(d)) >= 0.6));
+  const keep = [core.idea, ...core.scenes, ...core.advice, ...disputes, ...ok.map(c => c.text)].map(stems).filter(n => n.size);
   const near = out.flatMap(c => String(c.text).split(/(?<=[.!?…])\s+/)).map(stems).filter(n => n.size >= 3 && !keep.some(k => share(n, k) >= 0.6 || share(k, n) >= 0.6));
-  return s => { const w = stems(s); return toks(s).some(t => ban.has(t)) || near.some(n => share(n, w) >= 0.6); };
+  return s => { const w = stems(s); return toks(s).some(t => ban.has(t)) || [...w].some(x => names.has(x)) || near.some(n => share(n, w) >= 0.6); };
 }
 export const dropBanned = (s, bad) => String(s ?? '').split('\n').map(line => line.split(/(?<=[.!?…])\s+/).filter(x => !bad(x)).join(' ')).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 // Разбор для ролика и Threads: факты «везде» можно брать, «только канал» нельзя, по ним можно только спросить. «Не беру» прямым запретом.
