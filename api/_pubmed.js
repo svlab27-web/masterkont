@@ -60,8 +60,8 @@ export async function cited(refs) {
   if (!want.length) return [];
   try {
     const hits = [];
-    for (const { ref, q } of want) for (const pmid of await search(`${q.au}[1au] AND ${q.y}[dp] AND hasabstract`, 2)) hits.push({ ref, pmid });
-    const got = new Map((await abstracts([...new Set(hits.map(h => h.pmid))], 1600)).map(x => [x.pmid, x]));
+    for (const { ref, q } of want) for (const pmid of await search(`${q.au}[1au] AND ${q.y}[dp] AND hasabstract`, 4)) hits.push({ ref, pmid });
+    const got = new Map((await abstracts([...new Set(hits.map(h => h.pmid))].slice(0, 20), 1200)).map(x => [x.pmid, x]));
     return hits.filter(h => got.has(h.pmid)).map(h => ({ ref: h.ref, ...got.get(h.pmid) }));
   } catch (e) { console.error('pubmed cited', e.name, e.message); return []; }
 }

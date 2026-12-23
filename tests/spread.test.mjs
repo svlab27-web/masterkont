@@ -26,10 +26,10 @@ const THREADS = { threads: [
   { kind: 'invite', day: 5, text: 'Напиши свой вопрос про энергию зимой, разберу в канале, ссылка в профиле. #энергия', chain: [] },
   { kind: 'claim', day: 3, text: 'второй claim не нужен', chain: [] }] };
 let sent = [], answer = () => ({}), pm = [];
-const ABS = { 35147898: 'Light walking breaks reduced postprandial glucose and insulin.', 22777991: 'Iron reduced fatigue by 47.7% vs 28.8% in iron-deficient non-anaemic women.' };
+const ABS = { 35147898: 'Light walking breaks reduced postprandial glucose and insulin.', 22777991: 'Iron reduced fatigue by 47.7% vs 28.8% in iron-deficient non-anaemic women.', 18277063: 'Other topic.' };
 globalThis.fetch = async (url, o = {}) => {
   url = String(url);
-  if (url.includes('esearch')) { pm.push(decodeURIComponent(url)); const id = url.includes('Buffey') ? '35147898' : url.includes('Vaucher') ? '22777991' : null; return new Response(JSON.stringify({ esearchresult: { idlist: id ? [id] : [] } })); }
+  if (url.includes('esearch')) { pm.push(decodeURIComponent(url)); const id = url.includes('Buffey') ? '35147898' : url.includes('Vaucher') ? '22777991' : url.includes('Puetz') ? '18277063' : null; return new Response(JSON.stringify({ esearchresult: { idlist: id ? [id] : [] } })); }
   if (url.includes('efetch')) return new Response(Object.entries(ABS).filter(([id]) => url.includes(id)).map(([id, ab]) => `<PubmedArticle><PMID>${id}</PMID><ArticleTitle>Work ${id}</ArticleTitle><PubDate><Year>2022</Year></PubDate><AbstractText>${ab}</AbstractText></PubmedArticle>`).join(''));
   const body = o.body ? JSON.parse(o.body) : {}; sent.push(body);
   return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer(body)) } }] }), { headers: { 'content-type': 'application/json' } });
@@ -58,21 +58,25 @@ test('разбор без научной сверки: цифра без ист�
 });
 
 test('разбор с научной сверкой: работа найдена по фамилии и году, расхождение уходит в замечания', async () => {
-  answer = b => sysOf(b).startsWith('Ты научный редактор') ? { check: [{ i: 0, ok: true, pmid: '35147898', scope: 'all' }, { i: 1, ok: false, pmid: '22777991', why: 'только у женщин с дефицитом железа' }] } : CORE;
+  answer = b => sysOf(b).startsWith('Ты научный редактор') ? { check: [{ i: 0, found: true, ok: true, pmid: '35147898', scope: 'all' }, { i: 1, found: true, ok: false, pmid: '22777991', why: 'только у женщин с дефицитом железа' }, { i: 2, found: false, ok: false }] } : { ...CORE, claims: [...CORE.claims, { text: 'Лёгкая нагрузка снизила усталость', who: 'Пуэтц и др., 2008', au: 'Puetz', scope: 'all' }, { text: 'Модель сопротивления', who: 'Пикар, Cell Metabolism, 2025', scope: 'all' }] };
   sent = []; pm = [];
   const c = await spreadCore({ text: POST, style: { science: true } });
-  assert.ok(pm.some(u => u.includes('Buffey[1au] AND 2022[dp]')) && pm.some(u => u.includes('Vaucher[1au] AND 2012[dp]')));
+  assert.ok(pm.some(u => u.includes('Buffey[1au] AND 2022[dp]')) && pm.some(u => u.includes('Vaucher[1au] AND 2012[dp]')) && pm.some(u => u.includes('Puetz[1au] AND 2008[dp]')));
+  assert.ok(!pm.some(u => u.includes('Cell[1au]')), 'русскую ссылку без фамилии латиницей не ищем по названию журнала');
+  assert.equal(c.claims[0].title, 'Work 35147898');
+  assert.ok(c.claims[3].why.includes('не нашёл эту работу'), c.claims[3].why); assert.ok(c.claims[4].why.includes('не нашёл эту работу'));
   assert.equal(c.claims[0].scope, 'all'); assert.equal(c.claims[0].pmid, '35147898');
-  assert.equal(c.claims[1].scope, 'skip'); assert.ok(c.claims[1].why.includes('только у женщин'));
-  assert.equal(c.notes.length, 1); assert.ok(c.notes[0].includes('Железо снизило усталость'));
+  assert.equal(c.claims[1].scope, 'skip'); assert.ok(c.claims[1].why.startsWith('работа говорит другое (только у женщин'), c.claims[1].why);
+  assert.equal(c.notes.length, 1, 'ненайденная работа не замечание к посту'); assert.ok(c.notes[0].includes('Железо снизило усталость'));
   assert.ok(sysOf(sent[0]).includes('Правила ниши автора: здоровье и питание'));
 });
 
-test('разбор для ролика и Threads: «везде» можно, «только канал» нельзя, «не беру» не передаём', () => {
+test('разбор для ролика и Threads: «везде» можно, «только канал» нельзя, «не беру» прямым запретом', () => {
   const b = coreBlock(cleanCore({ ...CORE, claims: [...CORE.claims.slice(0, 2), { ...CORE.claims[2], scope: 'skip' }] }));
   assert.ok(b.includes('можно брать (scope all):\n- Короткие перерывы'));
   assert.ok(b.includes('Только для канала (scope channel)') && b.includes('Железо снизило'));
-  assert.ok(!b.includes('витамина D'));
+  assert.ok(/Не брать ни цифрой, ни пересказом[^\n]*\n- 90% людей не хватает витамина D/.test(b), b);
+  assert.ok(!b.includes('можно брать (scope all):\n- Короткие перерывы на ходьбу снижают глюкозу после еды\n- 90%'));
   assert.equal(cleanCore({ claims: [{ text: 'x', scope: 'evil' }] }).claims[0].scope, 'skip');
 });
 
@@ -86,7 +90,9 @@ test('ролик: три первые фразы, подпись без ссыл
   assert.ok(r.caption.startsWith('Энергия зимой'));
   assert.deepEqual(r.tags, ['энергия зимой', 'усталость']);
   const s = sysOf(sent[0]);
-  assert.ok(s.includes('Сейчас ты делаешь ролик из готового поста') && s.includes('first_comment') && s.includes('обращаешься на «вы»'));
+  assert.ok(s.includes('Сейчас ты делаешь ролик из готового поста') && s.includes('факты и цифры только из «Проверенные факты»') && s.includes('обращаешься на «вы»'));
+  assert.ok(!s.includes('first_comment'));
+  assert.equal(r.first_comment, 'Источники:\n• Buffey и др., Sports Medicine, 2022\nСсылки на все источники в посте канала');
   assert.ok(userOf(sent[0]).includes('<разбор>'));
 });
 
@@ -97,7 +103,7 @@ test('Threads: 4 вида по одному, разные дни по поряд
   assert.deepEqual(t.map(x => x.day), [1, 2, 3, 5]);
   assert.deepEqual(t[0].chain, ['Клетки не успевают.', 'Как у тебя?']); assert.deepEqual(t[1].chain, []);
   assert.ok(!t[3].text.includes('#'));
-  assert.ok(t[2].warn.some(w => w.startsWith('Слово-абсолют')) && t[2].warn.some(w => w.startsWith('Просьба о реакции')), t[2].warn.join());
+  assert.ok(t[2].warn.some(w => w.includes('«Всегда», это звучит слишком категорично')) && t[2].warn.some(w => w.includes('похоже на выпрашивание реакции')), t[2].warn.join());
   assert.deepEqual(warnOf('Сделай это сегодня'), []);
   assert.ok(sysOf(sent[0]).includes('по одному каждого вида'));
 });

@@ -209,8 +209,10 @@ async function freshLines(post, rows, recent, style, own, timeout) {
   } catch (e) { console.error('lines', e.message); return null; }
 }
 export const dot = s => s.replace(/([^.])\.$/, '$1'); // точка в конце темы, слайда и призыва не нужна, многоточие остаётся
-export const clean = (s, n) => String(s ?? '').replace(/[*<>]/g, '').replace(/\s*[—–]\s*(?=это[\s,.!?]|$)/g, ' ').replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, n);
-export const keepLines = (s, n) => String(s ?? '').replace(/[<>]/g, '').replace(/[ \t]*[—–][ \t]*/g, ', ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, n);
+// Тире между цифрами («18–53 лет», «30–60 секунд») это диапазон, его оставляем; остальные тире перестраиваем.
+const RANGE = /(\d)\s*[—–]\s*(?=\d)/g, ranged = s => s.replace(RANGE, '$1\u0003'), unrange = s => s.replace(/\u0003/g, '–');
+export const clean = (s, n) => unrange(ranged(String(s ?? '')).replace(/[*<>]/g, '').replace(/\s*[—–]\s*(?=это[\s,.!?]|$)/g, ' ').replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ')).trim().slice(0, n);
+export const keepLines = (s, n) => unrange(ranged(String(s ?? '')).replace(/[<>]/g, '').replace(/[ \t]*[—–][ \t]*/g, ', ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n')).trim().slice(0, n);
 
 // Языковой стиль автора. Поля правит сам автор; causes и science (поиск причины, факты из исследований) ставим только мы.
 export const STYLE_MAX = { tone: 700, words: 400, avoid: 400, sample: 700 };

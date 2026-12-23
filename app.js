@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231856';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231856';
-import { listen, record, browserCanListen } from './voice.js?v=2612231856';
-import { NICHES, IDEAS } from './ideas.js?v=2612231856';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612231856';
-import { edAttach } from './postedit.js?v=2612231856';
-import { ANGLES } from './angles.js?v=2612231856';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231900';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231900';
+import { listen, record, browserCanListen } from './voice.js?v=2612231900';
+import { NICHES, IDEAS } from './ideas.js?v=2612231900';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612231900';
+import { edAttach } from './postedit.js?v=2612231900';
+import { ANGLES } from './angles.js?v=2612231900';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -301,7 +301,7 @@ const V = {
     app.innerHTML = `<h2>Готовый ролик</h2><p class="mut">${INIT() ? 'Ролик ждёт на главной до следующей сборки. Чтобы он остался насовсем, пришли его себе в чат.' : 'Ролик ждёт на главной до следующей сборки или правки.'}</p><div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
     ${INIT() ? `<button class="btn alt wide" data-act="tome">Прислать ролик мне в чат</button><p class="mut" style="margin-top:8px">Внутри Telegram кнопка «Сохранить» не работает. Ролик придёт в чат с ботом, оттуда его можно сохранить.</p><div id="mebox"></div>` : '<button class="btn alt wide" data-act="dl">Сохранить видео</button>'}
     <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea>${k === 'tg' ? '<p class="mut" style="margin-top:6px">Звёздочки ** в Telegram станут жирным шрифтом, в посте их не видно.</p>' : ''}<button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
-    ${S.postCap?.first ? `<div class="cap"><div class="h"><b>Первый комментарий в Instagram</b></div><textarea data-pc="first" aria-label="Первый комментарий">${esc(S.postCap.first)}</textarea><p class="mut" style="margin-top:6px">Источники к ролику. Как только ролик выйдет, оставь этот комментарий и закрепи его.</p><button class="btn alt wide" data-act="pcCopy">Скопировать комментарий</button></div>` : ''}
+    ${S.postCap?.first ? `<div class="cap"><div class="h"><b>Первый комментарий в Instagram</b></div><textarea data-pc="first" aria-label="Первый комментарий">${esc(S.postCap.first)}</textarea><p class="mut" style="margin-top:6px">Источники к ролику. Когда ролик выйдет, оставь этот комментарий под ним и закрепи.</p><button class="btn alt wide" data-act="pcCopy">Скопировать комментарий</button></div>` : ''}
     ${INIT() ? socSection('video') : '<div class="note">Автопостинг в Instagram, TikTok и Threads работает, когда Мастерконт открыт из бота в Telegram. Здесь ролик можно сохранить или отправить через меню телефона.</div>'}`;
     app.querySelectorAll('[data-cap]').forEach(count); if (INIT() && chan === undefined) checkChan();
     foot(`<button class="btn alt" data-act="go" data-v="carousel">Сделать карусель</button><button class="btn" data-act="go" data-v="home">Готово</button>`);
@@ -365,7 +365,7 @@ V.post = () => {
   ${AI ? `<button class="btn alt wide" data-act="postTidy">✨ Оформить с ИИ</button><p class="mut fmth">ИИ расставит жирный, плашки с иконками и номерами, иконки и абзацы в твоём тексте, а где к месту, спойлер и свёрнутую плашку. Слова он не переписывает.</p>${S.postPrev ? '<button class="btn alt wide" data-act="postUndo">Вернуть как было</button>' : ''}<div id="aiTidy"></div>` : ''}
   ${COVER ? '<button class="btn alt wide" data-act="coverOff">Убрать обложку</button>' : AI ? '<button class="btn alt wide" data-act="drawFrom" data-v="post">Нарисовать обложку</button>' : ''}<p class="mut fmth">${chan ? 'Плашки показаны в цвете твоего канала. ' : 'Цвет плашек возьмётся из оформления твоего канала. Пока канал не подключён, показываю синим. '}${ACC_HELP}</p>${x ? srcOf(x) : ''}
   <button class="btn alt wide" data-act="postCopy">Скопировать пост</button><div id="mebox"></div>
-  ${AI ? `<button class="go" data-act="spreadGo" style="margin-top:18px"><i>${SPREAD_I}</i><div><b>Разложить на Instagram и Threads</b><span>Ролик с подписью и 4 поста Threads на неделю из этого поста</span></div></button>` : ''}
+  ${AI ? `<button class="go" data-act="spreadGo" style="margin-top:18px"><i>${SPREAD_I}</i><div><b>Разложить на Instagram и Threads</b><span>Из этого поста сделаю ролик с подписью и 4 поста Threads на неделю</span></div></button>` : ''}
   ${AI ? `<button class="go" data-act="go" data-v="tone" style="margin-top:18px"><i>Аа</i><div><b>Мой языковой стиль</b><span>${S.toneOn ? 'Как я пишу тексты за тебя' : 'Научи меня писать так, как пишешь ты'}</span></div></button>` : ''}`;
   document.documentElement.style.setProperty('--hh', ($('header')?.offsetHeight || 56) + 'px');
   const ped = $('#ped'); ED?.detach(); pacc();
@@ -627,7 +627,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612231856');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612231900');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -663,7 +663,7 @@ function socBox(kind) {
   if (video && !result) return '<div class="note">Сначала собери ролик.</div>';
   const no = k => webm && k !== 'tiktok' ? 'не берёт WebM' : '';
   const own = video && S.postCap?.caption && soc.nets.threads; // ролик из раскладки поста: у Threads свои посты
-  return `${on.map(([k, n]) => `<label class="tg"><span>${n} ${esc(soc.nets[k])}${no(k) ? ` · <span class="mut">${no(k)}</span>` : ''}</span><input type="checkbox" data-net="${k}" ${no(k) ? 'disabled' : own && k === 'threads' ? '' : 'checked'}></label>`).join('')}${own ? '<p class="mut">Threads получает свои посты на экране «Один пост, три соцсети», поэтому галочка снята.</p>' : ''}
+  return `${on.map(([k, n]) => `<label class="tg"><span>${n} ${esc(soc.nets[k])}${no(k) ? ` · <span class="mut">${no(k)}</span>` : ''}</span><input type="checkbox" data-net="${k}" ${no(k) ? 'disabled' : own && k === 'threads' ? '' : 'checked'}></label>`).join('')}${own ? '<p class="mut">Посты для Threads готовятся на экране «Один пост, три соцсети», поэтому здесь галочка Threads снята.</p>' : ''}
     ${video && result.blob.size > 50 * MB ? bigNote() : `<button class="btn wide" data-act="social" data-v="${kind}">Опубликовать в соцсети</button>`}
     <p class="mut" style="margin-top:8px">Подписи берутся с шага «Публикация»: для Instagram и TikTok из поля Instagram, для Threads из поля Threads. Если отмечен Threads, он уходит отдельным постом: всего 2 поста из лимита Postproxy.</p>${webm ? '<div class="note warn">Этот браузер записал ролик в WebM: Instagram и Threads его не берут, TikTok берёт.</div>' : ''}`;
 }
@@ -888,10 +888,9 @@ const TONE = {
 // SP.stage: '' | 'core' (разбор поста) | 'more' (ролик и Threads пишутся параллельно); SP.err: код ошибки.
 const SP = { stage: '', err: '' };
 const SP_KIND = { claim: 'Смелое утверждение', question: 'Вопрос', against: 'Мнение против совета', invite: 'Приглашение к разговору' };
-const SP_HOOK = { against: 'Против популярного совета', contrast: 'Главная мысль с контрастом', scene: 'Бытовая сцена' };
-const SP_SCOPE = { all: 'везде', channel: 'только канал', skip: 'не беру' };
+const SP_SCOPE = { all: 'везде', channel: 'только в канале', skip: 'не беру' };
 const SP_LIST = [['scenes', 'Бытовые сцены'], ['advice', 'Советы'], ['disputes', 'Спорные места']];
-const SP_ERR = { short: 'Пост короткий для раскладки: нужно хотя бы 200 знаков текста.', core: 'Сначала разложи пост заново.' };
+const SP_ERR = { short: 'Пост слишком короткий: нужно хотя бы 200 знаков.', core: 'Сначала нажми «Разложить заново».' };
 const SPREAD_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h6M10 12l9-6M10 12h9M10 12l9 6"/></svg>';
 const spText = () => tgPlain(S.postText || '').trim();
 const spSrc = t => { let h = 0; for (const c of t) h = (h * 31 + c.codePointAt(0)) | 0; return `${t.length}:${h}`; };
@@ -903,7 +902,7 @@ async function spCall(body) {
   try { const r = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify({ mode: 'spread', text: spText(), ...body }) }); return await r.json(); } catch { return { error: 'net' }; }
 }
 const spDraw = () => { if (screen !== 'spread') return; const y = scrollY; V.spread(); scrollTo(0, y); };
-const spWait = () => SP.stage ? `<p class="note" role="status">${SP.stage === 'core' ? 'Разбираю пост: главная мысль, причина, факты и на что они опираются…' : 'Пишу ролик и посты Threads…'} ${CL.own ? 'Claude думает дольше, обычно до двух минут.' : 'Обычно это меньше минуты.'}</p>` : '';
+const spWait = () => SP.stage ? `<p class="note" role="status">${SP.stage === 'core' ? 'Читаю пост: ищу главную мысль, причину и факты, смотрю, на что они опираются.' : 'Пишу ролик и посты Threads.'} ${CL.own ? 'Claude думает дольше, обычно до двух минут.' : 'Обычно это около минуты.'}</p>` : '';
 const spErr = () => !SP.err ? '' : SP.err === 'code' ? `<div class="note"><label class="f" for="cd" style="margin-top:0">${S.code ? 'Код не подошёл, попробуй ещё раз' : 'Код доступа к ИИ-помощнику'}</label><input type="text" id="cd" autocomplete="off"><button class="btn wide" data-act="code">Продолжить</button></div>`
   : SP.err === 'access' ? accessNote() : `<p class="note warn" role="alert">${SP_ERR[SP.err] || AI_ERR[SP.err] || 'ИИ-помощник не ответил. Попробуй ещё раз.'}</p>`;
 async function spRun(all) {
@@ -923,7 +922,7 @@ async function spRun(all) {
   if (t.threads) S.spread.threads = t.threads;
   SP.err = r.error || t.error || ''; if (!SP.err) S.spread.dirty = false;
   const fell = r.fell || t.fell; if (fell) toast(fellText(fell).replace('Пост написал', 'Ролик и Threads написал'));
-  save(); spDraw(); if (!SP.err) toast('Готово. Проверь ролик и посты Threads.');
+  save(); spDraw(); if (!SP.err) toast('Готово. Прочитай ролик и посты Threads и поправь, что не нравится.');
 }
 const spCount = t => { const e = $('#' + t.dataset.cid); if (!e) return; const n = t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; };
 const spField = (key, v, max, label, id) => `<textarea data-sp="${key}" data-max="${max}" data-cid="${id}" aria-label="${label}">${esc(v)}</textarea>`;
@@ -933,43 +932,43 @@ function spCoreHtml(c) {
     return x.scope === 'skip' ? `<div class="tg spi"><span>${info}</span></div>` : `<label class="tg spi"><span>${info}</span><input type="checkbox" data-spoff="claims-${i}" ${spIsOff('claims', i) ? '' : 'checked'} aria-label="Брать: ${esc(x.text)}"></label>`;
   };
   const items = (k, name) => c[k]?.length ? `<p class="sph">${name}</p>${c[k].map((s, i) => `<label class="tg spi"><span>${esc(s)}</span><input type="checkbox" data-spoff="${k}-${i}" ${spIsOff(k, i) ? '' : 'checked'} aria-label="Брать: ${esc(s)}"></label>`).join('')}` : '';
-  return `<h2>Что я взял из поста</h2><p class="mut">Сними галочку с того, что не нужно в ролике и Threads.</p>
+  return `<h2>Что я взял из поста</h2><p class="mut">Сними галочку с того, что не должно попасть в ролик и Threads.</p>
     <div class="note"><p style="margin:0 0 6px"><b>Главная мысль:</b> ${esc(c.idea)}</p>${c.cause ? `<p style="margin:0"><b>Причина:</b> ${esc(c.cause)}</p>` : ''}</div>
-    ${c.claims.length ? `<p class="sph">Факты и цифры</p>${c.claims.map(claim).join('')}<p class="mut">«Везде»: можно в ролик и Threads. «Только канал»: верно с оговорками или нужен специалист, наружу о таком можно только спросить. «Не беру»: нет источника или источник этого не подтверждает.</p>` : ''}
+    ${c.claims.length ? `<p class="sph">Факты и цифры</p>${c.claims.map(claim).join('')}<p class="mut">«Везде»: можно в ролик и Threads. «Только в канале»: факт верен с оговорками или тема требует специалиста. В ролик и Threads такое не идёт, там об этом можно только спросить. «Не беру»: у факта нет источника или источник его не подтверждает.</p>` : ''}
     ${SP_LIST.map(([k, n]) => items(k, n)).join('')}
-    ${c.specialist?.length ? `<p class="mut">Темы для специалиста, они остаются в канале: ${esc(c.specialist.join(', '))}.</p>` : ''}
-    ${c.notes?.length ? `<div class="note warn"><b>Что стоит поправить в посте</b><ul style="margin:6px 0 0;padding-left:20px">${c.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Пост я не менял. Поправь его в канале и разложи заново.</p></div>` : ''}
-    <div id="spRedo">${S.spread.dirty && !SP.stage ? '<button class="btn wide" data-act="spreadRun">Переписать ролик и Threads без снятого</button>' : ''}</div>`;
+    ${c.specialist?.length ? `<p class="mut">Темы, где нужен специалист, остаются только в канале: ${esc(c.specialist.join(', '))}.</p>` : ''}
+    ${c.notes?.length ? `<div class="note warn"><b>Что стоит поправить в посте</b><ul style="margin:6px 0 0;padding-left:20px">${c.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Пост я не менял. Поправь его в канале, потом нажми «Разложить заново».</p></div>` : ''}
+    <div id="spRedo">${S.spread.dirty && !SP.stage ? '<button class="btn wide" data-act="spreadRun">Переписать ролик и Threads без снятых пунктов</button>' : ''}</div>`;
 }
 function spReelsHtml(r) {
   const k = S.spread.hook || 0, first = r.hooks[k]?.text || r.hook, shots = r.shots.map((s, i) => i ? s : { ...s, text: first });
-  return `<h2>Ролик для Instagram и TikTok</h2><p class="sph">Первая фраза</p>
-    ${r.hooks.map((h, i) => `<button class="pick ${i === k ? 'on' : ''}" data-act="spHook" data-v="${i}"><span class="mut">${SP_HOOK[h.kind] || 'Первая фраза'}</span><br>${esc(h.text)}</button>`).join('')}
-    <p class="mut">Сценарий написан под первую из них. Если выберешь другую, проверь, что слова первого кадра к ней подходят.</p>
+  return `<h2>Ролик для Instagram и TikTok</h2><p class="sph">Первая фраза ролика: выбери вариант</p>
+    ${r.hooks.map((h, i) => `<button class="pick ${i === k ? 'on' : ''}" data-act="spHook" data-v="${i}"><span class="mut">Вариант ${i + 1}</span><br>${esc(h.text)}</button>`).join('')}
+    <p class="mut">Сценарий написан под первый вариант. Если выберешь другой, проверь, что слова в первом кадре к нему подходят.</p>
     ${shots.map((s, i) => `<div class="sc shot"><div class="h"><span>Кадр ${i + 1}${i ? '' : ': первая фраза'}</span></div><p><b>Снять:</b> ${esc(s.shot)}</p><p><b>Надпись:</b> ${esc(s.text)}</p>${s.say ? `<p><b>Сказать:</b> ${esc(s.say)}</p>` : ''}</div>`).join('')}
     ${r.cta ? `<div class="sc shot"><div class="h"><span>В конце</span></div><p><b>Надпись:</b> ${esc(r.cta)}</p></div>` : ''}${srcOf(r)}
-    <p class="mut" style="margin-top:8px">Кнопка внизу «Собрать ролик по сценарию» перенесёт сценарий в черновик ролика: снимешь кадры по подсказкам и добавишь их на шаге «Фото и видео». Подпись и первый комментарий будут ждать на шаге «Публикация».</p>
+    <p class="mut" style="margin-top:8px">Кнопка внизу «Собрать ролик по сценарию» перенесёт сценарий в черновик ролика. Потом снимешь кадры по подсказкам и добавишь их на шаге «Фото и видео». Подпись и первый комментарий уже будут ждать на шаге «Публикация».</p>
     <div class="cap"><div class="h"><b>Подпись для Instagram и TikTok</b><span id="cspc"></span></div>${spField('caption', r.caption, 2200, 'Подпись для Instagram и TikTok', 'cspc')}<button class="btn alt wide" data-act="spCopy" data-v="caption">Скопировать подпись</button></div>
-    ${r.first_comment ? `<div class="cap"><div class="h"><b>Первый комментарий</b><span id="cspf"></span></div>${spField('first_comment', r.first_comment, 2200, 'Первый комментарий', 'cspf')}<p class="mut" style="margin-top:6px">Источники к ролику. Как только ролик выйдет, оставь этот комментарий и закрепи его.</p><button class="btn alt wide" data-act="spCopy" data-v="first_comment">Скопировать комментарий</button></div>` : ''}`;
+    ${r.first_comment ? `<div class="cap"><div class="h"><b>Первый комментарий</b><span id="cspf"></span></div>${spField('first_comment', r.first_comment, 2200, 'Первый комментарий', 'cspf')}<p class="mut" style="margin-top:6px">Источники к ролику. Когда ролик выйдет, оставь этот комментарий под ним и закрепи.</p><button class="btn alt wide" data-act="spCopy" data-v="first_comment">Скопировать комментарий</button></div>` : ''}`;
 }
 function spThreadsHtml(list) {
   return `<h2>Threads: ${list.length} ${plural(list.length, 'пост', 'поста', 'постов')} на неделю</h2>
-    <div class="note">Скопируй каждый пост и отложи его на свой день прямо в приложении Threads. Так бесплатные публикации Postproxy остаются для роликов. В день публикации отвечай тем, кто напишет: в Threads ответы видят и те, кто тебя ещё не читает.</div>
+    <div class="note">Скопируй каждый пост и в приложении Threads поставь его на нужный день отложенной публикацией. Так бесплатные публикации сервиса Postproxy останутся для роликов. В день выхода поста отвечай тем, кто тебе напишет: ответы в Threads видят и те, кто тебя ещё не читает.</div>
     ${list.map((x, i) => `<div class="cap"><div class="h"><b>${spDay(x.day)} · ${SP_KIND[x.kind]}</b><span id="csp${i}"></span></div><textarea data-spt="${i}" data-max="500" data-cid="csp${i}" aria-label="Пост Threads ${i + 1}">${esc(x.text)}</textarea>
       ${x.warn?.length ? `<p class="note warn">Проверь: ${esc(x.warn.join('; '))}.</p>` : ''}<button class="btn alt wide" data-act="spCopy" data-v="t${i}">Скопировать пост</button>
-      ${x.chain.map((c, j) => `<p class="mut" style="margin:12px 0 6px">Продолжение ${j + 1}: добавь его к первому посту, чтобы получилась ветка.</p><textarea data-spt="${i}-${j}" data-max="500" data-cid="csp${i}-${j}" aria-label="Продолжение ${j + 1}">${esc(c)}</textarea><p class="mut" style="margin-top:6px"><span id="csp${i}-${j}"></span></p><button class="btn alt wide" data-act="spCopy" data-v="t${i}-${j}">Скопировать продолжение ${j + 1}</button>`).join('')}</div>`).join('')}`;
+      ${x.chain.map((c, j) => `<p class="mut" style="margin:12px 0 6px">Продолжение ${j + 1}: опубликуй его ответом на свой первый пост, так получится цепочка.</p><textarea data-spt="${i}-${j}" data-max="500" data-cid="csp${i}-${j}" aria-label="Продолжение ${j + 1}">${esc(c)}</textarea><p class="mut" style="margin-top:6px"><span id="csp${i}-${j}"></span></p><button class="btn alt wide" data-act="spCopy" data-v="t${i}-${j}">Скопировать продолжение ${j + 1}</button>`).join('')}</div>`).join('')}`;
 }
 function spPlanHtml(list) {
-  const rows = [[0, 'пост в канале'], [1, 'ролик в Instagram и TikTok (если нужен день на съёмку, на день позже)'], ...list.map(x => [x.day, `Threads, ${SP_KIND[x.kind].toLowerCase()}`]), [7, 'продолжение в канале: ответы на вопросы из Threads и Instagram']];
+  const rows = [[0, 'пост в канале'], [1, 'ролик в Instagram и TikTok (если нужен день на съёмку, выложи на день позже)'], ...list.map(x => [x.day, `Threads, ${SP_KIND[x.kind].toLowerCase()}`]), [7, 'продолжение в канале, ответы на вопросы из Threads и Instagram']];
   const days = [...new Set(rows.map(r => r[0]))].sort((a, b) => a - b);
-  return `<h2>Календарь</h2><ul class="way">${days.map(d => `<li><b>${d ? spDay(d) : `Сегодня, ${spDay(0)}`}</b>: ${rows.filter(r => r[0] === d).map(r => r[1]).join('; ')}</li>`).join('')}</ul><p class="mut">Дни считаю от дня раскладки. Если пост вышел в канале раньше, сдвинь даты.</p>`;
+  return `<h2>Календарь</h2><ul class="way">${days.map(d => `<li><b>${!d && new Date(S.spread.at).toDateString() === new Date().toDateString() ? `Сегодня, ${spDay(0)}` : spDay(d)}</b>: ${rows.filter(r => r[0] === d).map(r => r[1]).join('; ')}</li>`).join('')}</ul><p class="mut">Даты считаю от ${spDay(0)}. Если пост вышел в канале раньше, сдвинь все даты на столько же дней назад.</p>`;
 }
 V.spread = () => {
   const x = S.spread, text = spText(), stale = !!x && !!text && x.src !== spSrc(text);
-  app.innerHTML = `<p>Разложу пост из канала на ролик для Instagram и TikTok и ${x?.threads?.length || 4} поста Threads на неделю вперёд. Сам пост не меняю.</p>
-    ${!text ? '<p class="note warn">Пост пустой. Вернись на экран «Текст» и напиши или вставь пост.</p>' : !x ? '<div class="note">Лучше сначала опубликовать пост в канале: подпись к ролику и посты Threads ведут читателя туда.</div><p class="mut">Текст поста уйдёт во внешний ИИ-сервис.</p>' : ''}
-    ${stale ? '<p class="note warn">Пост изменился после раскладки. Разложи его заново, чтобы ролик и Threads совпадали с ним.</p>' : ''}
-    ${text && (!x || stale) && !SP.stage ? '<button class="btn wide" data-act="spreadRun" data-v="all">Разложить пост</button>' : ''}
+  app.innerHTML = `<p>Разложу пост из канала на ролик для Instagram и TikTok и ещё на ${x?.threads?.length || 4} поста Threads на неделю вперёд. Сам пост не меняю.</p>
+    ${!text ? '<p class="note warn">Пост пустой. Вернись на экран «Текст» и напиши или вставь пост.</p>' : !x ? '<div class="note">Сначала лучше опубликовать пост в канале: подпись к ролику и посты Threads отправляют читателя туда.</div><p class="mut">Текст поста уйдёт во внешний ИИ-сервис, он напишет ролик и посты.</p>' : ''}
+    ${stale ? '<p class="note warn">Пост изменился с прошлого раза. Нажми «Разложить заново», чтобы ролик и Threads совпали с новым текстом.</p>' : ''}
+    ${text && (!x || stale) && !SP.stage ? `<button class="btn wide" data-act="spreadRun" data-v="all">${stale ? 'Разложить заново' : 'Разложить пост'}</button>` : ''}
     <div id="spBox">${spWait()}${spErr()}</div>
     ${x?.core ? spCoreHtml(x.core) : ''}${x?.reels ? spReelsHtml(x.reels) : ''}${x?.threads ? spThreadsHtml(x.threads) + spPlanHtml(x.threads) : ''}
     ${x && text && !stale && !SP.stage ? '<button class="btn alt wide" data-act="spreadRun" data-v="all" style="margin-top:14px">Разложить заново</button>' : ''}`;
@@ -1258,7 +1257,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612231856'), TP = () => import('./talkplay.js?v=2612231856');
+const TK = () => import('./talk.js?v=2612231900'), TP = () => import('./talkplay.js?v=2612231900');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1527,7 +1526,7 @@ function restyle() { if (screen === 'edit') { const t = player.t; reopt(); feed(
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) A[b.dataset.act](b.dataset.v); });
 document.addEventListener('paste', e => { const id = e.target?.id; if (id === 'cfin' || id === 'clin') setTimeout(() => A[id === 'cfin' ? 'cfSend' : 'clSend'](), 0); });
 document.addEventListener('change', e => { if (e.target.matches('[data-color]')) A.color(e.target.value); if (e.target.id === 'dly') setDaily(e.target.checked);
-  if (e.target.dataset.spoff && S.spread) { const [k, i] = e.target.dataset.spoff.split('-'), o = S.spread.off ||= {}, l = o[k] ||= []; o[k] = e.target.checked ? l.filter(x => x !== +i) : [...l, +i]; S.spread.dirty = true; save(); const r = $('#spRedo'); if (r && !SP.stage) r.innerHTML = '<button class="btn wide" data-act="spreadRun">Переписать ролик и Threads без снятого</button>'; } });
+  if (e.target.dataset.spoff && S.spread) { const [k, i] = e.target.dataset.spoff.split('-'), o = S.spread.off ||= {}, l = o[k] ||= []; o[k] = e.target.checked ? l.filter(x => x !== +i) : [...l, +i]; S.spread.dirty = true; save(); const r = $('#spRedo'); if (r && !SP.stage) r.innerHTML = '<button class="btn wide" data-act="spreadRun">Переписать ролик и Threads без снятых пунктов</button>'; } });
 document.addEventListener('input', e => {
   if (e.target.dataset.tcap != null && TV) { TV.capEdit[e.target.dataset.tcap] = e.target.value; tTouch(); return; }
   const t = e.target;
