@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231903';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231903';
-import { listen, record, browserCanListen } from './voice.js?v=2612231903';
-import { NICHES, IDEAS } from './ideas.js?v=2612231903';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612231903';
-import { edAttach } from './postedit.js?v=2612231903';
-import { ANGLES } from './angles.js?v=2612231903';
+import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612231906';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612231906';
+import { listen, record, browserCanListen } from './voice.js?v=2612231906';
+import { NICHES, IDEAS } from './ideas.js?v=2612231906';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612231906';
+import { edAttach } from './postedit.js?v=2612231906';
+import { ANGLES } from './angles.js?v=2612231906';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -627,7 +627,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612231903');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612231906');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -1257,7 +1257,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612231903'), TP = () => import('./talkplay.js?v=2612231903');
+const TK = () => import('./talk.js?v=2612231906'), TP = () => import('./talkplay.js?v=2612231906');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {

@@ -58,16 +58,21 @@ test('разбор без научной сверки: цифра без ист�
 });
 
 test('разбор с научной сверкой: работа найдена по фамилии и году, расхождение уходит в замечания', async () => {
-  answer = b => sysOf(b).startsWith('Ты научный редактор') ? { check: [{ i: 0, found: true, ok: true, pmid: '35147898', scope: 'all' }, { i: 1, found: true, ok: false, pmid: '22777991', why: 'только у женщин с дефицитом железа' }, { i: 2, found: false, ok: false }] } : { ...CORE, claims: [...CORE.claims, { text: 'Лёгкая нагрузка снизила усталость', who: 'Пуэтц и др., 2008', au: 'Puetz', scope: 'all' }, { text: 'Модель сопротивления', who: 'Пикар, Cell Metabolism, 2025', scope: 'all' }] };
+  answer = b => sysOf(b).startsWith('Ты научный редактор') ? { check: [{ i: 0, found: true, ok: true, pmid: '35147898', scope: 'all' }, { i: 1, found: true, ok: false, against: true, pmid: '22777991', why: 'только у женщин с дефицитом железа' }, { i: 2, found: true, ok: false, against: false, pmid: '18277063' }] } : { ...CORE, claims: [...CORE.claims, { text: 'Лёгкая нагрузка снизила усталость', who: 'Пуэтц и др., 2008', au: 'Puetz', scope: 'all' }, { text: 'Модель сопротивления', who: 'Пикар, Cell Metabolism, 2025', scope: 'all' }] };
   sent = []; pm = [];
   const c = await spreadCore({ text: POST, style: { science: true } });
   assert.ok(pm.some(u => u.includes('Buffey[1au] AND 2022[dp]')) && pm.some(u => u.includes('Vaucher[1au] AND 2012[dp]')) && pm.some(u => u.includes('Puetz[1au] AND 2008[dp]')));
   assert.ok(!pm.some(u => u.includes('Cell[1au]')), 'русскую ссылку без фамилии латиницей не ищем по названию журнала');
   assert.equal(c.claims[0].title, 'Work 35147898');
-  assert.ok(c.claims[3].why.includes('не нашёл эту работу'), c.claims[3].why); assert.ok(c.claims[4].why.includes('не нашёл эту работу'));
+  assert.equal(c.claims[3].scope, 'skip'); assert.equal(c.claims[3].why, 'в кратком описании работы этого нет, сверь с полным текстом статьи');
+  assert.ok(c.claims[4].why.includes('не нашёл эту работу'));
   assert.equal(c.claims[0].scope, 'all'); assert.equal(c.claims[0].pmid, '35147898');
   assert.equal(c.claims[1].scope, 'skip'); assert.ok(c.claims[1].why.startsWith('работа говорит другое (только у женщин'), c.claims[1].why);
-  assert.equal(c.notes.length, 1, 'ненайденная работа не замечание к посту'); assert.ok(c.notes[0].includes('Железо снизило усталость'));
+  assert.equal(c.notes.length, 1, 'ненайденная работа и деталь не из аннотации не замечание к посту'); assert.ok(c.notes[0].includes('Железо снизило усталость'));
+  // ИИ сверки говорит, что нужной работы среди найденных нет: это не ошибка автора
+  answer = b => sysOf(b).startsWith('Ты научный редактор') ? { check: [{ i: 0, found: true, ok: true, pmid: '35147898', scope: 'all' }, { i: 1, found: false, ok: false }, { i: 2, found: false, ok: false }] } : CORE;
+  const d = await spreadCore({ text: POST, style: { science: true } });
+  assert.ok(d.claims[1].why.includes('не нашёл эту работу'), d.claims[1].why); assert.equal(d.notes.length, 0);
   assert.ok(sysOf(sent[0]).includes('Правила ниши автора: здоровье и питание'));
 });
 
