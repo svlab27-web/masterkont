@@ -1,5 +1,5 @@
 // Монтаж: раскладка сцен по времени, рисование кадра, проигрывание и запись готового видео.
-import { fxBuffer, musicBuffer } from './sound.js?v=2612231914';
+import { fxBuffer, musicBuffer } from './sound.js?v=2612261005';
 export const W = 1080, H = 1920;
 const BODY = 'Onest'; // мелкие подписи: ник, номер слайда
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -83,10 +83,12 @@ function hitAt(s) {
   return h < n ? s.start + 0.1 + h * Math.min(0.17, (s.dur * 0.45) / Math.max(1, n)) : null;
 }
 // beat: длина доли музыки в секундах; в динамичном темпе экраны и кадры меняются в такт.
+// p.subs === false: ролик без титров. Экран держится столько, сколько нужно на слова вслух (say), если они есть;
+// пустого фона под текст не бывает, на призыв и экраны «без фото» тоже идут фото и видео; наезда на слове нет.
 export function buildTimeline(p, media, beat = 0) {
   const sc = p.scenes.filter(s => s.text.trim());
   if (!sc.length) return { total: 0, need: 0, scenes: [], shots: [] };
-  const need = sc.map(s => needTime(s.text, s.role)), sum = need.reduce((a, b) => a + b, 0), k = p.target / sum;
+  const bare = p.subs === false, need = sc.map(s => needTime(bare && s.say?.trim() || s.text, s.role)), sum = need.reduce((a, b) => a + b, 0), k = p.target / sum;
   // лишнее время отдаём основным экранам: первая фраза и призыв не должны висеть
   const edge = s => s.role === 'body' || k <= 1 ? 0 : 1, eK = Math.min(k, 1.45);
   const eSum = sc.reduce((a, s, i) => a + (edge(s) ? need[i] * eK : 0), 0), bSum = sc.reduce((a, s, i) => a + (edge(s) ? 0 : need[i]), 0);
@@ -115,7 +117,7 @@ export function buildTimeline(p, media, beat = 0) {
   const shots = [], used = {}; let m = 0, nv = 0;
   for (const s of scenes) {
     // pid: фото или видео, выбранное для экрана вручную; '' значит «без фото»; нет или файл не найден: подбирается само
-    const n = cnt.get(s) || 1, pin = s.pid === '' ? null : s.pid ? media.find(x => x.id === s.pid) : undefined, before = split(s);
+    const n = cnt.get(s) || 1, pin = s.pid === '' ? (bare ? undefined : null) : s.pid ? media.find(x => x.id === s.pid) : undefined, before = split(s);
     // границы кадров внутри экрана; в такт, если кадры не становятся короче 0,7 с
     const cuts = [s.start];
     for (let i = 1; i < n; i++) {
@@ -125,7 +127,7 @@ export function buildTimeline(p, media, beat = 0) {
     }
     cuts.push(s.start + s.dur);
     for (let i = 0; i < n; i++) {
-      const item = !media.length ? null : pin !== undefined ? pin : s.role === 'cta' ? null : media[m++ % media.length];
+      const item = !media.length ? null : pin !== undefined ? pin : s.role === 'cta' && !bare ? null : media[m++ % media.length];
       const d = cuts[i + 1] - cuts[i], sh = { start: cuts[i], dur: d, item, offset: 0, close: 0, n: shots.length };
       if (before) sh.before = before;
       if (item?.type === 'video') {
@@ -138,7 +140,7 @@ export function buildTimeline(p, media, beat = 0) {
     }
   }
   // наезд на первом выделенном слове экрана; если в этот момент идёт видео, кадр на полсекунды замирает
-  if (D) for (const s of scenes) {
+  if (D && !bare) for (const s of scenes) {
     const at = hitAt(s); if (at == null) continue; s.hit = at;
     const sh = shots.findLast(x => x.start <= at + 1e-4);
     if (sh?.item?.type === 'video' && !sh.before && at + FZ < sh.start + sh.dur - 0.1) sh.fz = at;
@@ -328,7 +330,8 @@ export function drawFrame(ctx, tl, t, look, vids) {
     ctx.save(); ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = 0.7; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, W, H); ctx.restore();
     if (d < 0.14) { ctx.fillStyle = `rgba(255,255,255,${0.55 * (1 - d / 0.14)})`; ctx.fillRect(0, 0, W, H); }
   }
-  if ((sh.item || sh.before) && ['big', 'caps'].includes(look.style)) {
+  const subs = look.subs !== false;
+  if (subs && (sh.item || sh.before) && ['big', 'caps'].includes(look.style)) {
     const a = look.pos === 'low' ? [0.45, 0.85] : look.pos === 'top' ? [0, 0.5] : [0.2, 0.75], g = ctx.createLinearGradient(0, H * a[0], 0, H * a[1]);
     g.addColorStop(0, look.pos === 'top' ? 'rgba(10,16,32,.5)' : 'rgba(10,16,32,0)'); g.addColorStop(0.5, 'rgba(10,16,32,.42)'); g.addColorStop(1, look.pos === 'low' ? 'rgba(10,16,32,.5)' : 'rgba(10,16,32,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -337,10 +340,10 @@ export function drawFrame(ctx, tl, t, look, vids) {
   // первый кадр без текста запоминаем: им заканчивается ролик, и при повторе стык не виден
   if (fast && t < 0.06 && ctx.canvas.width === W) { const c = tl.first ||= Object.assign(document.createElement('canvas'), { width: W, height: H }); c.getContext('2d').drawImage(ctx.canvas, 0, 0); }
   // безопасная зона Reels: сверху 270 px и снизу 672 px закрывают кнопки и подпись соцсети, справа колонка кнопок
-  drawText(ctx, sc, t - sc.start, look, { cx: W / 2 - (look.pos === 'low' && sc.role !== 'cta' ? 30 : 0), top: 270, bottom: 1250, width: 880, bare: !sh.item });
+  if (subs) drawText(ctx, sc, t - sc.start, look, { cx: W / 2 - (look.pos === 'low' && sc.role !== 'cta' ? 30 : 0), top: 270, bottom: 1250, width: 880, bare: !sh.item });
   if (look.handle) {
     ctx.save(); ctx.font = `600 34px ${BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(255,255,255,.92)';
-    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.fillText(look.handle, W / 2, sc.role === 'cta' ? H * 0.8 : H * 0.115); ctx.restore();
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 12; ctx.fillText(look.handle, W / 2, subs && sc.role === 'cta' ? H * 0.8 : H * 0.115); ctx.restore();
   }
   if (fast) {
     const e = (t - (tl.total - LOOP)) / LOOP; // конец ролика переходит в начало
@@ -438,6 +441,8 @@ export class Player {
       k.gain.setValueAtTime(v, T0 + this.t); k.gain.setValueAtTime(v, T0 + Math.max(this.t, tl.total - 1.2)); k.gain.linearRampToValueAtTime(0.0001, T0 + tl.total);
       s.connect(k); k.connect(bus); s.start(T0 + this.t, this.t % mb.duration); this.srcs.push(s);
     }
+    // ролик совсем без звука: пишем ровную тихую дорожку, чтобы запись на айфоне не ждала звук, которого нет
+    if (rec && !hb && !cb && !mb && !keep) { const z = ac.createConstantSource(), g = ac.createGain(); g.gain.value = 0; z.connect(g); g.connect(bus); z.start(); this.srcs.push(z); }
     this.vg = {};
     for (const [n, v] of Object.entries(this.vids)) {
       v.muted = !keep;

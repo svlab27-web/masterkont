@@ -3,7 +3,7 @@
 // строка с «>> » это свёрнутая плашка, [слова](https://адрес) это ссылка. edHtml() превращает разметку в содержимое редактора, edMark() обратно.
 // В редакторе каждая строка поста это свой <div>, строки плашки лежат внутри <blockquote> (свёрнутой: <blockquote class="exp">).
 // Спойлер в редакторе это <u>: его ставит и снимает сам браузер (execCommand), как жирный, в том числе на несколько строк.
-import { numberQuotes, iconCount, quoteIcon } from './tgfmt.js?v=2612231914';
+import { numberQuotes, iconCount, quoteIcon } from './tgfmt.js?v=2612261005';
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const LINK = /\[([^\]\n]+)\]\((https?:\/\/[^\s()]+)\)/g, BOLD = /\*\*[ \t]*([^*]+?)[ \t]*\*\*/g, SPOIL = /\|\|[ \t]*([^|]+?)[ \t]*\|\|/g;
 const QUOTE = /^[ \t]*>[ \t]?/, FOLD = /^[ \t]*>>[ \t]?/, ANYQ = /^[ \t]*>>?[ \t]?/;
