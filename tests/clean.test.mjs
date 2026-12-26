@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const ctxMock = log => new Proxy({ measureText: s => ({ width: String(s).length * 20 }), createLinearGradient: () => (log.push('grad'), { addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), fillText: s => log.push(String(s)), canvas: { width: 0 } },
   { get: (t, k) => k in t ? t[k] : () => {}, set: (t, k, v) => (t[k] = v, true) });
 globalThis.document = { createElement: () => ({ getContext: () => ctxMock([]) }) };
-const { buildTimeline, drawFrame, needTime } = await import(new URL('../engine.js', import.meta.url).href);
+const { buildTimeline, drawFrame, needTime, voLines, voText, voFast } = await import(new URL('../engine.js', import.meta.url).href);
 
 const media = [{ id: 'a', type: 'photo', img: { width: 1080, height: 1920 } }, { id: 'b', type: 'video', duration: 20, url: 'x', poster: { width: 1080, height: 1920 } }];
 const scenes = [
@@ -41,4 +41,14 @@ test('в кадре: с титрами слова есть, без титров 
 });
 test('без фото и видео раскладка не ломается', () => {
   const tl = buildTimeline({ ...P, subs: false }, []); assert.ok(tl.shots.every(x => x.item === null)); assert.ok(Math.abs(tl.total - 35) < 1e-6);
+});
+test('текст для озвучки: слова вслух или надпись, секунды подряд без дыр и до конца ролика', () => {
+  const sc = scenes.map((s, i) => i === 1 ? { ...s, say: ' Проверь ферритин\n вместе с врачом ' } : s), tl = buildTimeline({ ...P, scenes: sc, subs: false }, media), L = voLines(tl), rows = voText(L).split('\n\n');
+  assert.deepEqual(L.map(l => l.t), ['Почему нет сил зимой', 'Проверь ферритин вместе с врачом', 'И сон', 'Сохрани себе']);
+  const T = rows.map(r => r.match(/^(\d+:\d\d)–(\d+:\d\d) \S/)); assert.ok(T.every(Boolean));
+  assert.equal(T[0][1], '0:00'); assert.equal(T.at(-1)[2], '0:35'); T.slice(1).forEach((t, i) => assert.equal(t[1], T[i][2]));
+});
+test('предупреждение, когда вслух за это время не успеть', () => {
+  const L = n => [{ a: 0, b: 30, t: Array(n).fill('слово').join(' ') }];
+  assert.equal(voFast(L(70), 30), false); assert.equal(voFast(L(80), 30), true);
 });

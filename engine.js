@@ -1,5 +1,5 @@
 // Монтаж: раскладка сцен по времени, рисование кадра, проигрывание и запись готового видео.
-import { fxBuffer, musicBuffer } from './sound.js?v=2612261005';
+import { fxBuffer, musicBuffer } from './sound.js?v=2612261015';
 export const W = 1080, H = 1920;
 const BODY = 'Onest'; // мелкие подписи: ник, номер слайда
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -147,6 +147,13 @@ export function buildTimeline(p, media, beat = 0) {
   }
   return { total: t, need: sum, scenes, shots };
 }
+
+// Текст для озвучки: что сказать на каждом экране и на каких секундах. Берём слова вслух (say), если их нет, надпись экрана.
+const clock = t => { const s = Math.round(t); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const voLines = tl => tl.scenes.map(s => ({ a: s.start, b: s.start + s.dur, t: (s.say?.trim() || s.text).replace(/\s+/g, ' ').trim() }));
+export const voText = lines => lines.map(l => `${clock(l.a)}–${clock(l.b)} ${l.t}`).join('\n\n');
+// Быстрее двух с половиной слов в секунду вслух понятно не сказать: тогда предупреждаем, что текста много.
+export const voFast = (lines, total) => lines.reduce((n, l) => n + words(l.t).length, 0) / 2.5 > total;
 
 /* ---------- текст ---------- */
 function layout(ctx, list, hl, { font, weight, max, min, width, lines, lh, broad }) {

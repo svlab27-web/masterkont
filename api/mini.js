@@ -163,7 +163,8 @@ async function publish(b, path, caption, user) {
     if (+b.sec > 0) fd.set('duration', String(Math.round(+b.sec)));
     const m = await tg('sendVideo', fd, { form: true, timeout: 55000 });
     if (long) await tg('sendMessage', { chat_id: ch.id, ...fmt(caption), link_preview_options: { is_disabled: true } });
-    if (me) { await note(user.id, b.text); return { c: 200, body: { ok: true }, url: f.url }; }
+    // текст для озвучки (vo) идёт отдельно от подписи: копировать их нужно в разные места
+    if (me) { await note(user.id, b.vo); await note(user.id, b.text); return { c: 200, body: { ok: true }, url: f.url }; }
     return { c: 200, body: { ok: true, link: postLink(ch, m.message_id), title: ch.title }, url: f.url };
   } catch (e) { console.error('publish', e.name, e.code, e.message); return no(502, why(e), f?.url); }
 }

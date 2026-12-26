@@ -94,6 +94,14 @@ test('ролик: подпись длиннее 1024 знаков идёт сл�
   assert.equal(v.body.caption, undefined); assert.equal(m.body.text, tgHtml(long.trim())); assert.equal(m.body.chat_id, -100123);
   assert.ok(tgCalls.indexOf(v) < tgCalls.indexOf(m), 'сначала ролик, потом текст');
 });
+test('ролик под озвучку в личный чат: сначала ролик, потом текст для озвучки, потом подпись; без него как раньше', async () => {
+  for (const [vo, want] of [['Текст для озвучки:\n\n0:00–0:05 Привет', ['Текст для озвучки:\n\n0:00–0:05 Привет', 'Подпись']], [undefined, ['Подпись']]]) {
+    tgCalls = []; store.set('clips/v.mp4', { data: Buffer.alloc(1000, 1), type: 'video/mp4' });
+    const r = await call(mini, { act: 'publish', to: 'me', pathname: 'clips/v.mp4', sec: 30, vo, text: 'Подпись', init: own });
+    assert.equal(r.code, 200); assert.equal(tgCalls[0].method, 'sendVideo');
+    assert.deepEqual(tgCalls.slice(1).map(c => [c.method, c.body.chat_id, c.body.text]), want.map(t => ['sendMessage', 111, t]));
+  }
+});
 test('карусель: длинная подпись тоже идёт следом, короткая под альбомом с оформлением', async () => {
   tgCalls = []; for (const n of [1, 2]) store.set(`clips/s${n}.jpg`, { data: Buffer.alloc(500, 1), type: 'image/jpeg' });
   await call(mini, { act: 'slides', to: 'channel', paths: ['clips/s1.jpg', 'clips/s2.jpg'], caption: '**Коротко**', init: own });

@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612261005';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612261005';
-import { listen, record, browserCanListen } from './voice.js?v=2612261005';
-import { NICHES, IDEAS } from './ideas.js?v=2612261005';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612261005';
-import { edAttach } from './postedit.js?v=2612261005';
-import { ANGLES } from './angles.js?v=2612261005';
+import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612261015';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612261015';
+import { listen, record, browserCanListen } from './voice.js?v=2612261015';
+import { NICHES, IDEAS } from './ideas.js?v=2612261015';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612261015';
+import { edAttach } from './postedit.js?v=2612261015';
+import { ANGLES } from './angles.js?v=2612261015';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -13,7 +13,7 @@ const KEY = 'masterkont1', AI = document.querySelector('meta[name="mk-ai"]')?.co
 const API = AI ? new URL(AI).origin : '', TG = () => window.Telegram?.WebApp, INIT = () => TG()?.initData || ''; // INIT не пустой, только если Мастерконт открыт из бота
 const sure = t => INIT() && TG().showConfirm ? new Promise(r => TG().showConfirm(t, r)) : Promise.resolve(confirm(t)); // в Telegram обычное окно подтверждения может не появиться
 const mini = async body => { const r = await fetch(API + '/api/mini', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, init: INIT() }) }); const d = await r.json().catch(() => ({ error: 'net' })); return r.ok ? d : { error: d.error || 'net' }; };
-const FRESH = { handle: '', tags: '', color: '#C8E6D0', pal: '', font: 'wide', dest: 'reels', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', pace: 'dyn', bar: true, fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, out: 'full', tsub: true, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], check: [], tonePosts: '', toneAns: [], toneOn: false };
+const FRESH = { handle: '', tags: '', color: '#C8E6D0', pal: '', font: 'wide', dest: 'reels', format: 'steps', topic: '', body: '', cta: '', hook: '', scenes: [], target: 35, style: 'big', pos: 'low', trans: 'zoom', pace: 'dyn', bar: true, fx: 'riser', cut: 'whoosh', music: 'calm', vol: 0.5, keep: false, out: 'full', vo: '', tsub: true, caps: null, niche: 'me', blog: '', code: '', ai: [], sources: [], check: [], tonePosts: '', toneAns: [], toneOn: false };
 let S = { ...FRESH }; try { S = { ...FRESH, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
 let media = [], own = null, ownName = '', result = null, player = null, screen = 'home', tab = 'text', busy = false, backTo = 'home';
@@ -299,7 +299,7 @@ const V = {
   publish() {
     capsTh();
     const C = [['ig', 'Instagram', 2200], ['tt', 'TikTok', 2200], ['th', 'Threads', 500], ['tg', 'Telegram', 4096]], can = result && navigator.canShare?.({ files: [result.file] });
-    app.innerHTML = `<h2>Готовый ролик</h2><p class="mut">${INIT() ? 'Ролик ждёт на главной до следующей сборки. Чтобы он остался насовсем, пришли его себе в чат.' : 'Ролик ждёт на главной до следующей сборки или правки.'}</p>${outNote()}<div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
+    app.innerHTML = `<h2>Готовый ролик</h2><p class="mut">${INIT() ? 'Ролик ждёт на главной до следующей сборки. Чтобы он остался насовсем, пришли его себе в чат.' : 'Ролик ждёт на главной до следующей сборки или правки.'}</p>${outNote()}${voPub()}<div id="tgpub">${pubBox()}</div>${can ? `<button class="btn ${INIT() ? 'alt ' : ''}wide" data-act="share">Отправить в соцсеть</button><p class="mut" style="margin-top:8px">Откроется меню телефона: выбери Instagram, TikTok или Telegram. Подпись скопируй ниже.</p>` : ''}
     ${INIT() ? `<button class="btn alt wide" data-act="tome">Прислать ролик мне в чат</button><p class="mut" style="margin-top:8px">Внутри Telegram кнопка «Сохранить» не работает. Ролик придёт в чат с ботом, оттуда его можно сохранить.</p><div id="mebox"></div>` : '<button class="btn alt wide" data-act="dl">Сохранить видео</button>'}
     <h2>Подписи к публикации</h2>${C.map(([k, n, m]) => `<div class="cap"><div class="h"><b>${n}</b><span id="c${k}"></span></div><textarea data-cap="${k}" data-max="${m}" aria-label="Подпись для ${n}">${esc(S.caps[k])}</textarea>${k === 'tg' ? '<p class="mut" style="margin-top:6px">Звёздочки ** в Telegram станут жирным шрифтом, в посте их не видно.</p>' : ''}<button class="btn alt wide" data-act="copy" data-v="${k}">Скопировать подпись</button></div>`).join('')}
     ${S.postCap?.first ? `<div class="cap"><div class="h"><b>Первый комментарий в Instagram</b></div><textarea data-pc="first" aria-label="Первый комментарий">${esc(S.postCap.first)}</textarea><p class="mut" style="margin-top:6px">Источники к ролику. Когда ролик выйдет, оставь этот комментарий под ним и закрепи.</p><button class="btn alt wide" data-act="pcCopy">Скопировать комментарий</button></div>` : ''}
@@ -514,10 +514,14 @@ const OUT_TIP = { full: 'В ролике сразу будут титры, зв�
 const OUT_EMPTY = 'Добавь фото или видео: без них и без титров на экране будет только фон.';
 const outBox = () => `${sel(OUT, S.out, 'out')}<p class="mut" style="margin-top:8px">${OUT_TIP[S.out]}</p>${S.out !== 'full' && !media.length && !restoring ? `<div class="note warn">${OUT_EMPTY}</div><button class="btn alt wide" data-act="go" data-v="media">Добавить фото и видео</button>` : ''}`;
 const outDraw = () => { const e = $('#outb'); if (e) e.innerHTML = outBox(); };
-const outNote = () => !result?.out ? '' : `<div class="note">${result.out === 'clean' ? 'Ролик без титров и звука.' : 'Ролик без титров.'} ${result.out === 'clean' ? `${INIT() ? 'Пришли его себе в чат и сохрани на телефон. Потом открой в Instagram' : 'Сохрани его и открой в Instagram'}: запиши голос, добавь музыку и титры.` : `${INIT() ? 'Пришли его себе в чат, сохрани на телефон' : 'Сохрани его'} и добавь титры, например в Instagram.`}</div>`;
+const outNote = () => !result?.out ? '' : `<div class="note">${result.out === 'clean' ? 'Ролик без титров и звука.' : 'Ролик без титров.'} ${result.out === 'clean' ? `${INIT() ? 'Пришли его себе в чат, текст для озвучки придёт вместе с ним. Сохрани ролик на телефон, открой в Instagram, запиши голос, добавь музыку и титры.' : 'Сохрани его и открой в Instagram: запиши голос, добавь музыку и титры.'}` : `${INIT() ? 'Пришли его себе в чат, сохрани на телефон' : 'Сохрани его'} и добавь титры, например в Instagram.`}</div>`;
+// Текст для озвучки: на монтаже сразу после выбора «Под озвучку», на «Публикации» его можно поправить и скопировать.
+const voBox = () => { const tl = buildTimeline({ ...S, subs: false, keep: false }, media), L = voLines(tl); if (!L.length) return '';
+  return `<h2>Текст для озвучки</h2><p class="mut">Включи ролик и читай вслух: так проверишь, успеваешь ли за кадрами.</p>${voFast(L, tl.total) ? `<div class="note warn">Для ${S.target} секунд слов слишком много. Сократи текст${S.target < 40 ? ' или выбери ролик подлиннее на вкладке «Вид»' : ''}.</div>` : ''}<div class="tl">${voText(L).split('\n\n').map(x => { const i = x.indexOf(' '); return `<div class="tr vo"><div><span class="tt">${x.slice(0, i)}</span><p>${esc(x.slice(i + 1))}</p></div></div>`; }).join('')}</div>`; };
+const voPub = () => result?.out === 'clean' && S.vo ? `<div class="cap"><div class="h"><b>Текст для озвучки</b></div><textarea data-vo aria-label="Текст для озвучки">${esc(S.vo)}</textarea><p class="mut" style="margin-top:6px">В начале каждой строки секунды: когда начать фразу и когда закончить.</p><button class="btn alt wide" data-act="voCopy">Скопировать текст</button></div>` : '';
 function opts() {
   if (tab === 'text' && S.out !== 'full') return `<div class="note">В этом ролике не будет титров. Но текст экранов всё равно нужен: от него зависит, сколько длится каждый экран.</div><button class="btn alt wide" data-act="go" data-v="text">Изменить текст экранов</button>`;
-  if (tab === 'sound' && S.out === 'clean') return `<div class="note">Соберу ролик без звуков и музыки. Звука из твоих видео в нём тоже не будет.</div>`;
+  if (tab === 'sound' && S.out === 'clean') return `<div class="note">Соберу ролик без звуков и музыки. Звука из твоих видео в нём тоже не будет.</div>${voBox()}`;
   if (tab === 'text') return `<h2>Вид текста</h2>${sel(STYLES, S.style, 'style')}<h2>Где стоит текст</h2>${sel([['top', 'Сверху'], ['mid', 'По центру'], ['low', 'Ниже']], S.pos, 'pos')}<button class="btn alt wide" style="margin-top:20px" data-act="go" data-v="text">Изменить слова и выделение</button>`;
   if (tab === 'sound') return `<h2>Звук в начале</h2><p class="mut">Он звучит вместе с первой фразой. Нажми, чтобы послушать.</p>${sel(FX_LIST, S.fx, 'fx')}<h2>Звук при смене экрана</h2>${sel(CUT_LIST, S.cut, 'cut')}<h2>Музыка</h2>${sel(MUSIC_LIST, S.music, 'music')}
     ${S.music === 'own' ? `<label class="drop" style="margin-top:12px;padding:16px">${own ? esc(ownName) : 'Выбрать файл с музыкой'}<span>${own ? 'Нажми, чтобы заменить' : 'Пока файл не выбран, ролик будет без музыки. Бери музыку, на которую у тебя есть права.'}</span><input type="file" id="mu" accept="audio/*"></label>` : ''}
@@ -576,7 +580,7 @@ async function render(v) {
   let err; try {
     const sec = player.tl.total, r = await player.record({ scale }), ext = r.mp4 ? 'mp4' : 'webm';
     if (result?.url) URL.revokeObjectURL(result.url);
-    result = { ...r, sec, out: S.out === 'full' ? '' : S.out, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) }; S.made = true; save(); keepResult();
+    result = { ...r, sec, out: S.out === 'full' ? '' : S.out, url: URL.createObjectURL(r.blob), file: new File([r.blob], `masterkont-reels.${ext}`, { type: r.blob.type }) }; S.made = true; S.vo = S.out === 'clean' ? voText(voLines(player.tl)) : ''; save(); keepResult();
   } catch (e) { err = e; }
   busy = false;
   if (err) { go('edit'); toast(err.message === 'hidden' ? 'Экран был свёрнут, сборка остановилась. Запусти ещё раз.' : err.message === 'cancel' ? 'Сборка остановлена.' : 'Не получилось собрать видео. Попробуй ещё раз.'); if (!['hidden', 'cancel'].includes(err.message)) console.error(err); }
@@ -642,7 +646,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612261005');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612261015');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -735,7 +739,7 @@ const meBox = (html) => { const b = $('#mebox'); if (b) b.innerHTML = html; };
 const meProg = (what) => meBox(`<div class="prog"><i></i></div><p id="mp">${what}</p><p class="mut">Не закрывай Мастерконт, пока не придёт.</p>`);
 const meBar = p => { const i = $('#mebox .prog i'); if (i) i.style.width = p + '%'; };
 const meText = () => { if (!S.caps) makeCaps(); const c = (S.caps.ig || '').trim(); return c ? `Подпись к публикации:\n\n${c}` : ''; };
-const meDone = what => meBox(`<div class="note">${what} в чате с ботом. Там же подпись отдельным сообщением.</div><button class="btn alt wide" data-act="closeapp">Перейти в чат</button>`);
+const meDone = (what, vo) => meBox(`<div class="note">${what} в чате с ботом. ${vo ? 'Там же отдельными сообщениями текст для озвучки и подпись.' : 'Там же подпись отдельным сообщением.'}</div><button class="btn alt wide" data-act="closeapp">Перейти в чат</button>`);
 async function tome() {
   if (busy || !result) return;
   if (!result.mp4) return meBox(`<p class="note warn">Telegram принимает ролик только в MP4, а этот браузер записал WebM.</p>`);
@@ -744,10 +748,10 @@ async function tome() {
   try {
     const up = await upTo('clips/reels.mp4', result.file, 'video/mp4', meBar);
     $('#mp') && ($('#mp').textContent = 'Отправляю в чат…');
-    const d = await mini({ act: 'publish', to: 'me', pathname: up.pathname, sec: result.sec, text: meText() });
+    const d = await mini({ act: 'publish', to: 'me', pathname: up.pathname, sec: result.sec, vo: result.out === 'clean' && S.vo ? `Текст для озвучки:\n\n${S.vo}` : '', text: meText() });
     if (d.error) throw Object.assign(new Error(d.error), { why: d.error });
   } catch (e) { err = ME_ERR[e.why] || 'Не получилось отправить. Попробуй ещё раз.'; }
-  busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Ролик'); toast('Ролик в чате с ботом');
+  busy = false; if (err) return meBox(`<p class="note warn">${err}</p>`); meDone('Ролик', result.out === 'clean' && S.vo); toast('Ролик в чате с ботом');
 }
 // Слайды карусели (до 10, столько берёт альбом Telegram) уходят в хранилище, возвращаются их пути.
 async function upSlides(bar = meBar) {
@@ -1257,6 +1261,7 @@ const A = {
   dl: () => dl(result.blob, result.file.name),
   post, tome, lighter, slidesme, slideschan, social, openext(v) { if (!v) return; try { TG().openLink(v); } catch { open(v, "_blank"); } }, openlink() { if (lastLink) try { TG().openTelegramLink(lastLink); } catch { open(lastLink, '_blank'); } }, closeapp() { try { TG().close(); } catch {} }, chan() { chan = undefined; soc = undefined; repub(); resoc(); checkChan(); },
   openpost() { const l = result?.posted?.link; if (!l) return; try { TG().openTelegramLink(l); } catch { open(l, '_blank'); } },
+  async voCopy() { try { await navigator.clipboard.writeText(S.vo); toast('Текст скопирован'); } catch { const f = app.querySelector('[data-vo]'); f.focus(); f.select(); toast('Текст выделен. Теперь скопируй его обычным способом.'); } },
   async pcCopy() { try { await navigator.clipboard.writeText(S.postCap.first); toast('Комментарий скопирован'); } catch { const f = app.querySelector('[data-pc]'); f.focus(); f.select(); toast('Комментарий выделен. Теперь скопируй его обычным способом.'); } },
   async copyId() { try { await navigator.clipboard.writeText(myId()); toast('Номер скопирован'); } catch { toast(`Твой номер: ${myId()}`); } },
   async copy(v) { try { await navigator.clipboard.writeText(S.caps[v]); toast('Подпись скопирована'); } catch { const t = app.querySelector(`[data-cap="${v}"]`); t.focus(); t.select(); toast('Подпись выделена. Теперь скопируй её обычным способом.'); } },
@@ -1267,13 +1272,13 @@ const A = {
   },
 };
 for (const k of ['style', 'pos', 'music', 'trans', 'target', 'pace']) A[k] = v => { S[k] = k === 'target' ? +v : v; touch(); restyle(); };
-A.out = v => { S.out = v; touch(); outDraw(); restyle(); };
+A.out = v => { S.out = v; touch(); outDraw(); restyle(); if (v === 'clean') A.tab('sound'); }; // под озвучку: сразу показываем текст, который читать
 async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac = player.audio(); ac.resume(); const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.7; s.buffer = b; s.connect(g); g.connect(ac.destination); s.start(); }
 /* ---------- рилс из видео с разговором ---------- */
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612261005'), TP = () => import('./talkplay.js?v=2612261005');
+const TK = () => import('./talk.js?v=2612261015'), TP = () => import('./talkplay.js?v=2612261015');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1556,6 +1561,7 @@ document.addEventListener('input', e => {
   if (t.dataset.sp && S.spread?.reels) { S.spread.reels[t.dataset.sp] = t.value; save(); spCount(t); }
   if (t.dataset.spt && S.spread?.threads) { const [i, j] = t.dataset.spt.split('-'), x = S.spread.threads[+i]; if (j == null) x.text = t.value; else x.chain[+j] = t.value; save(); spCount(t); }
   if (t.dataset.tq) { S.toneAns[t.dataset.tq] = t.value; save(); }
+  if (t.dataset.vo != null) { S.vo = t.value; save(); }
   if (t.dataset.pc && S.postCap) { S.postCap.first = t.value; save(); }
 });
 addEventListener('load', async () => {

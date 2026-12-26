@@ -103,6 +103,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .tr.off{background:var(--soft);border-style:dashed}
 .tk{flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:2px solid var(--ink);background:var(--ink);color:#fff;font-size:17px;display:grid;place-items:center;margin-top:2px}
 .tr.off .tk{background:#fff;border-color:#8A94AA}
+.tr.vo p{text-decoration:none;color:inherit;margin:2px 0 0}
 .tt{font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
 #thook{width:100%}
 /* перебивки в разговорном рилсе */
