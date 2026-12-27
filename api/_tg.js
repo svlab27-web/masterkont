@@ -45,6 +45,7 @@ export function who(req, body) {
 }
 export const stylePath = id => `styles/${id}.json`; // языковой стиль человека, хранится закрыто
 export const whoPath = id => `profiles/${id}.json`; // карточка «Кто ты»: кто человек, с кем и как работает, хранится закрыто
+export const casesPath = id => `cases/${id}.json`; // «Мои кейсы»: случаи из практики, хранятся закрыто
 
 // Хранилище Vercel Blob, закрытое. Для проверок без сети можно подставить своё через globalThis.__mkBlob.
 const blob = () => globalThis.__mkBlob || import('@vercel/blob');

@@ -2,6 +2,7 @@
 // Тот же адрес с кодом доступа (заголовок x-mk-code) один раз настраивает бота: адрес, команды, кнопку меню.
 import crypto from 'node:crypto';
 import { askAI, loadStyle, loadWho } from './_ai.js';
+import { loadCases } from './_cases.js';
 import { transcribe } from './_stt.js';
 import { tg, isOwner, owners, esc, readJSON, writeJSON, remove, PAGES, chanPath, channelUsers, saveDraft, draftUrl } from './_tg.js';
 
@@ -45,8 +46,8 @@ async function script(chat, src) {
   tg('sendChatAction', { chat_id: chat, action: 'typing' }).catch(() => {});
   const first = src.split(/(?<=[.!?])\s+|\n/)[0].slice(0, 120);
   let x;
-  const [style, me] = await Promise.all([loadStyle(String(chat)), loadWho(String(chat)).catch(() => null)]); // в личном чате номер чата совпадает с номером человека
-  try { [x] = await askAI({ mode: 'text', topic: first, said: src.length > first.length + 5 ? src : '', format: 'auto', style, who: me }); }
+  const [style, me, box] = await Promise.all([loadStyle(String(chat)), loadWho(String(chat)).catch(() => null), loadCases(String(chat)).catch(() => null)]); // в личном чате номер чата совпадает с номером человека
+  try { [x] = await askAI({ mode: 'text', topic: first, said: src.length > first.length + 5 ? src : '', format: 'auto', style, who: me, cases: box?.use ? box.items : [] }); }
   catch (e) { console.error('ai', e.name, e.message); return say(chat, 'ИИ сейчас не ответил. Попробуй ещё раз через минуту.'); }
   const id = await saveDraft({ src: src.slice(0, 3000), idea: x });
   const lines = x.body.split('\n').map((l, i) => `${i + 1}. ${esc(l)}`).join('\n');

@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612270842';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612270842';
-import { listen, record, browserCanListen } from './voice.js?v=2612270842';
-import { NICHES, IDEAS } from './ideas.js?v=2612270842';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612270842';
-import { edAttach } from './postedit.js?v=2612270842';
-import { ANGLES } from './angles.js?v=2612270842';
+import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612270852';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612270852';
+import { listen, record, browserCanListen } from './voice.js?v=2612270852';
+import { NICHES, IDEAS } from './ideas.js?v=2612270852';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612270852';
+import { edAttach } from './postedit.js?v=2612270852';
+import { ANGLES } from './angles.js?v=2612270852';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -183,7 +183,7 @@ async function stAdd(k) {
 
 /* ---------- экраны ---------- */
 const FLOW = ['idea', 'text', 'media', 'edit', 'ok', 'publish'];
-const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', who: 'Кто ты', spread: 'Один пост, три соцсети', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст', draw: 'Картинка' };
+const TITLES = { talk: 'Рилс из разговора', home: 'Мастерконт', idea: 'Тема', text: 'Текст на экране', media: 'Фото и видео', edit: 'Монтаж', ok: 'Проверка', publish: 'Публикация', carousel: 'Карусель', ideas: 'Идеи на сегодня', tone: 'Языковой стиль', who: 'Кто ты', cases: 'Мои кейсы', spread: 'Один пост, три соцсети', style: 'Стиль', pub: 'Публикация', scenario: 'Сценарий рилс', post: 'Текст', draw: 'Картинка' };
 const srcBox = () => srcOf(S);
 const srcOf = X => (X.check?.length ? `<div class="note warn"><b>Проверь перед публикацией</b><ul style="margin:6px 0 0;padding-left:20px">${X.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Подтверждения этому я не нашёл. Проверь или убери из текста.</p></div>` : '') + (X.sources?.length ? `<div class="note"><b>Источники фактов</b><ol style="margin:6px 0 0;padding-left:20px">${X.sources.map(x => `<li><button type="button" class="lnk" data-act="openurl" data-v="https://pubmed.ncbi.nlm.nih.gov/${encodeURIComponent(x.pmid)}/">${esc(x.title)}</button>${x.year ? ` (${esc(x.year)})` : ''}</li>`).join('')}</ol></div>` : '');
 const sel = (list, cur, act) => `<div class="chips">${list.map(([v, n]) => `<button class="chip ${v === cur ? 'on' : ''}" data-act="${act}" data-v="${v}">${n}</button>`).join('')}</div>`;
@@ -194,6 +194,7 @@ const LINES = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 11
 const SEND = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-6z"/></svg>';
 const TALK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H9l-5 4z"/></svg>';
 const SLIDES = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="15" rx="2"/><path d="M19 7v11M22 9v7"/></svg>';
+const FOLDER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 12h10M7 15.5h6"/></svg>';
 const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg>';
 const BULB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15c-1.7-1.2-2.8-3-2.8-5.2a6.3 6.3 0 0 1 12.6 0c0 2.2-1.1 4-2.8 5.2z"/></svg>';
 const mic = (k, name) => `<button class="mic" data-act="dict" data-v="${k}" aria-label="Надиктовать: ${name}">${MIC}</button>`;
@@ -243,6 +244,7 @@ const V = {
     ${item('go', 'style', 'Аа', 'Стиль', `${P ? P.n : 'Свой цвет'}, шрифт «${(FONTS[S.font] || FONTS.wide).n}»`)}
     ${AI ? item('go', 'post', LINES, 'Текст', 'Пост для канала твоим голосом') : ''}
     ${AI ? item('drawFrom', 'home', PIC, 'Картинка', 'Нарисую по описанию, без надписей') : ''}
+    ${AI ? item('go', 'cases', FOLDER, 'Мои кейсы', 'Случаи из практики для постов и тем') : ''}
     ${item('go', 'pub', SEND, 'Публикация', 'Канал в Telegram, ролик и карусель')}`;
     if (INIT() && chan === undefined) checkChan(); // внутри Telegram сразу видно, есть ли доступ
   },
@@ -260,10 +262,10 @@ const V = {
     foot(`<button class="btn" data-act="build">${S.dest === 'carousel' ? 'Разложить по слайдам' : 'Разбить на экраны'}</button>`);
   },
   ideas() {
-    const card = (x, k) => `<div class="sc idea"><b>${esc(x.topic)}</b><p class="mut">${FORMATS[x.format].n}</p><ol>${[x.hook, ...x.body.split('\n'), x.cta].filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ol>${x.tip ? `<p class="mut">${esc(x.tip)}</p>` : ''}<button class="btn alt wide" data-act="take" data-v="${k}">Взять эту идею</button></div>`;
+    const card = (x, k) => `<div class="sc idea"><b>${esc(x.topic)}</b><p class="mut">${FORMATS[x.format].n}${x.from?.title ? `. По кейсу «${esc(x.from.title)}»` : ''}</p><ol>${[x.hook, ...x.body.split('\n'), x.cta].filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ol>${x.tip ? `<p class="mut">${esc(x.tip)}</p>` : ''}<button class="btn alt wide" data-act="take" data-v="${k}">Взять эту идею</button></div>`;
     if (INIT() && daily === undefined) checkChan();
     app.innerHTML = `${AI ? `<h2>Придумать под твой блог</h2>${WH.c === undefined ? '<p class="note" role="status">Загружаю твою карточку…</p>' : whoTop()}<div id="whoBox"></div>
-    ${INIT() ? `<label class="tg"><span>Присылать 4 идеи каждое утро в бот, с 8 до 9 по Алматы</span><input type="checkbox" id="dly" ${daily?.on ? 'checked' : ''} ${daily === undefined ? 'disabled' : ''}></label>` : ''}<button class="btn wide" data-act="invent">${S.ai.length ? 'Придумать другие идеи' : 'Придумать идеи'}</button><div id="aiBox"></div>${S.ai.map((x, i) => card(x, 'ai-' + i)).join('')}` : ''}
+    ${INIT() ? `<label class="tg"><span>Присылать 4 идеи каждое утро в бот, с 8 до 9 по Алматы</span><input type="checkbox" id="dly" ${daily?.on ? 'checked' : ''} ${daily === undefined ? 'disabled' : ''}></label>` : ''}<button class="btn alt wide" data-act="go" data-v="cases" style="margin-bottom:10px">Мои кейсы: добавить живые примеры</button><button class="btn wide" data-act="invent">${S.ai.length ? 'Придумать другие идеи' : 'Придумать идеи'}</button><div id="aiBox"></div>${S.ai.map((x, i) => card(x, 'ai-' + i)).join('')}` : ''}
     <h2>Готовые идеи</h2><p>Выбери направление. В каждой идее уже есть пример текста для слайдов, его можно менять под себя.</p>${sel(NICHES, S.niche, 'niche')}<div style="margin-top:14px">${IDEAS[S.niche].map((x, i) => card(x, S.niche + '-' + i)).join('')}</div>`;
     if (AI && WH.c === undefined) WHO.whoLoad();
   },
@@ -330,10 +332,10 @@ V.scenario = () => {
   const x = S.scen;
   app.innerHTML = `<p>Расскажи, о чём ролик, и я распишу его по кадрам: что снять телефоном, какая надпись на экране и что сказать вслух.</p>
   <label class="f">Тема</label>${says('in-sTopic', 'тема сценария', `<input type="text" data-in="sTopic" placeholder="Например: почему клиенты не возвращаются" value="${esc(S.sTopic || '')}" maxlength="70" aria-label="Тема сценария">`)}
-  <label class="f" for="ss">Твои мысли</label>${says('in-sSaid', 'мысли для сценария', `<textarea id="ss" data-in="sSaid" rows="4" placeholder="Что хочешь сказать, пример из жизни, вопрос клиента">${esc(S.sSaid || '')}</textarea>`)}
+  <label class="f" for="ss">Твои мысли</label>${says('in-sSaid', 'мысли для сценария', `<textarea id="ss" data-in="sSaid" rows="4" placeholder="Что хочешь сказать, пример из жизни, вопрос клиента">${esc(S.sSaid || '')}</textarea>`)}${caseRow('scenario')}
   <label class="f">Формат</label>${sel([['auto', 'Подбери сам'], ...Object.entries(FORMATS).map(([k, f]) => [k, f.n])], S.sFormat || 'auto', 'sFormat')}
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="scenWrite">${x ? 'Другой вариант' : 'Составить сценарий'}</button><div id="aiBox"></div>
-  ${x ? `<h2>${esc(x.topic)}</h2>${x.shots.map((s, i) => `<div class="sc shot"><div class="h"><span>Кадр ${i + 1}${i ? '' : ': первая фраза'}</span></div><p><b>Снять:</b> ${esc(s.shot)}</p><p><b>Надпись:</b> ${esc(s.text)}</p>${s.say ? `<p><b>Сказать:</b> ${esc(s.say)}</p>` : ''}</div>`).join('')}
+  ${x ? `${fromNote(x)}<h2>${esc(x.topic)}</h2>${x.shots.map((s, i) => `<div class="sc shot"><div class="h"><span>Кадр ${i + 1}${i ? '' : ': первая фраза'}</span></div><p><b>Снять:</b> ${esc(s.shot)}</p><p><b>Надпись:</b> ${esc(s.text)}</p>${s.say ? `<p><b>Сказать:</b> ${esc(s.say)}</p>` : ''}</div>`).join('')}
   ${x.cta ? `<div class="sc shot"><div class="h"><span>В конце</span></div><p><b>Надпись:</b> ${esc(x.cta)}</p></div>` : ''}${srcOf(x)}` : ''}`;
   foot(x ? '<button class="btn" data-act="scenTake">Собрать рилс по сценарию</button>' : '');
 };
@@ -356,9 +358,9 @@ V.post = () => {
   const x = S.postX;
   app.innerHTML = `<p>Напишу пост для канала ${S.toneOn ? 'твоим языковым стилем' : 'живым языком. Чтобы он звучал как ты, настрой языковой стиль'}.</p>
   <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: зачем учить слова фразами" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
-  <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}
+  <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}${caseRow('post')}
   <label class="f">Угол</label>${sel([['auto', 'Подбери сам'], ...ANGLES], S.pAngle || 'auto', 'pAngle')}<p class="mut" style="margin-top:6px">С какой стороны зайти в тему. «Подбери сам» каждый раз берёт угол, которого не было в последних постах. Первые строки и обороты прошлых постов я не повторяю.</p>
-  <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>${byNote(x)}<div id="clbox">${clBox()}</div>
+  <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>${byNote(x)}${fromNote(x)}<div id="clbox">${clBox()}</div>
   <h2>${x ? 'Пост' : 'Свой пост'}</h2>${x?.angle && angleName(x.angle) ? `<p class="mut">Угол: ${angleName(x.angle)}.${x.past ? ` Сверил с прошлыми постами (${x.past}), чтобы не повторяться.` : ''}</p>` : ''}<p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
   <div class="fmtwrap"><div class="fmtbar" id="fbar">${FMT.map(([k, i, t, l]) => `<button type="button" class="btn alt" data-fmt="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="fi">${i}</span>${t}</button>`).join('')}</div><div id="ico" class="ico" hidden></div></div>
   <div id="lnk" class="lnk" hidden></div>
@@ -558,10 +560,11 @@ function go(s) {
   if (busy) return;
   if (['ok', 'publish'].includes(s) && !result) s = 'edit';
   if (['style', 'tone'].includes(s) && !['style', 'tone'].includes(screen)) backTo = screen === 'ok' ? 'edit' : screen;
+  if (s === 'cases' && screen !== 'cases') CS.from = screen;
   earNo(); player?.stop(); tp?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
   const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = S.dest === 'carousel' && ['idea', 'carousel'].includes(s) ? `Шаг ${s === 'idea' ? 1 : 2} из 2` : i >= 0 && !(result?.talk && ['ok', 'publish'].includes(s)) ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
 }
-$('#back').onclick = () => { if (screen === 'who') return go('ideas'); if (screen === 'spread') return go('post'); if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+$('#back').onclick = () => { if (screen === 'who') return go('ideas'); if (screen === 'cases') return CASE.csBack(); if (screen === 'spread') return go('post'); if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.dataset.cap === 'tg' ? tgPlain(t.value).length : t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
 // Safari и Telegram на айфоне и маке (движок WebKit) не слушают настройку сжатия: ролик 35 с в 1080×1920 весит около 67 МБ,
@@ -646,7 +649,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612270842');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612270852');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -818,7 +821,7 @@ async function useIdea(x, ask = true) {
   Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [], postCap: null }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
-const AI_ERR = { aislow: 'Твой Claude не успел написать текст. Попробуй ещё раз.', changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Общий запас картинок на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать сейчас, подключи свой Cloudflare ниже.', myquota: 'Запас твоего Cloudflare на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать больше, включи в Cloudflare платный тариф Workers Paid.', mykey: 'Твой Cloudflare не принял ключ. Отключи свой Cloudflare ниже и подключи заново.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
+const AI_ERR = { caseshort: 'Мало текста. Расскажи хотя бы, с чем пришёл клиент, как шла работа и что изменилось.', casenone: 'Не вижу в этом тексте случая из практики. Расскажи, с чем пришёл клиент, как шла работа и что изменилось.', caseempty: 'Кейс пустой. Заполни хотя бы одно поле: с чем пришёл клиент, как шла работа или что изменилось.', casefull: 'Сохранено 40 кейсов, больше пока не помещается. Удали лишние.', casegone: 'Этот кейс уже удалён. Нажми «Писать без кейса» или выбери другой.', caseok: 'В этом кейсе не отмечено, что клиент разрешил рассказать его историю. Открой кейс и поставь отметку, если разрешение есть.', aislow: 'Твой Claude не успел написать текст. Попробуй ещё раз.', changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Общий запас картинок на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать сейчас, подключи свой Cloudflare ниже.', myquota: 'Запас твоего Cloudflare на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать больше, включи в Cloudflare платный тариф Workers Paid.', mykey: 'Твой Cloudflare не принял ключ. Отключи свой Cloudflare ниже и подключи заново.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
 const auth = () => ({ 'x-mk-code': encodeURIComponent(S.code), ...(INIT() ? { 'x-mk-init': INIT() } : {}) });
 let asking = false, lastAI = {};
 // Подключение своего Cloudflare: сначала ключ, потом, если Cloudflare не показал аккаунт, номер аккаунта.
@@ -1078,6 +1081,82 @@ const WHO = {
   },
 };
 
+/* ---------- «Мои кейсы» ---------- */
+// CS.d: {use, items} с сервера (undefined, пока не загрузили), CS.q: собранные черновики по очереди, CS.ed: открытый кейс (есть id) или черновик.
+// Тексты кейсов держим только в памяти окна и на сервере: в память браузера попадает лишь название выбранного кейса.
+const CS = { d: undefined, q: [], n: 0, ed: null, text: '', dirty: false, cut: false, long: false, from: 'home', retry: 'csLoad' };
+const CASES_URL = () => API + '/api/cases';
+const CASE_F = [['title', 'О чём кейс', 70, 1, 'Например: бессонница после смены работы'], ['client', 'Кто это, без имени и примет', 160, 2, 'Например: женщина за тридцать, двое детей'], ['ask', 'С чем пришёл клиент', 500, 3, ''], ['did', 'Как шла работа', 700, 4, ''], ['got', 'Что изменилось', 500, 3, ''], ['quote', 'Слова клиента', 300, 2, 'Дословно, если помнишь']];
+const FILE_ERR = { type: 'Такой файл я не читаю. Возьми Word (.docx) или текст (.txt), а из PDF скопируй текст в поле.', big: 'Файл слишком большой. Раздели его на части или скопируй текст в поле.', bad: 'Файл не открылся. Скопируй из него текст в поле.' };
+const caseRow = where => { const c = where === 'post' ? S.pCase : S.sCase; return !AI ? '' : c ? `<div class="note"><b>По кейсу «${esc(c.title)}»</b><br><span class="mut">Факты возьму из кейса. В «Твоих мыслях» можно добавить, на что обратить внимание.</span></div><button class="btn alt wide" data-act="csOff" data-v="${where}">Писать без кейса</button>` : `<button class="btn alt wide" data-act="go" data-v="cases" style="margin-top:10px">Выбрать из моих кейсов</button>`; };
+const fromNote = x => x?.from?.title ? `<div class="note">${x.byCase ? 'Написано по кейсу' : 'Пример взят из кейса'} «${esc(x.from.title)}». Проверь две вещи: клиента в тексте не узнать, и всё было именно так.</div>` : '';
+V.cases = () => {
+  if (CS.d === undefined) { foot(''); app.innerHTML = '<p class="note" role="status" id="wl">Загружаю…</p><div id="aiBox"></div>'; return void CASE.csLoad(); }
+  if (CS.ed) {
+    const c = CS.ed, h = c.hints || {}, left = CS.q.length;
+    app.innerHTML = `<p>${c.id ? 'Поправь, что нужно, и сохрани.' : CS.n > 1 ? `Нашёл случаев: ${CS.n}. Это ${CS.n - left + 1} из ${CS.n}. Проверь и сохрани.` : 'Вот что я понял. Проверь и сохрани.'}</p>
+    ${CS.cut && !c.id ? '<div class="note warn">Текст длинный, я взял первые 12 000 знаков. Остальное загрузи вторым файлом.</div>' : ''}
+    ${h.names?.length ? `<div class="note warn">Проверь, не осталось ли имён и названий: ${esc(h.names.join(', '))}. По ним клиента могут узнать.</div>` : ''}${h.nums?.length ? `<div class="note warn">Проверь цифры, в твоём тексте я их не нашёл: ${esc(h.nums.join(', '))}.</div>` : ''}
+    ${CASE_F.map(([k, l, n, r, ph]) => `<label class="f" for="cf-${k}">${l}</label>${says('cf-' + k, l.toLowerCase(), `<textarea id="cf-${k}" data-cf="${k}" rows="${r}" maxlength="${n}" placeholder="${ph || (c.id ? '' : 'В тексте этого нет. Допиши или оставь пустым')}">${esc(c[k] || '')}</textarea>`)}`).join('')}
+    <label class="tg" style="margin-top:12px"><span><b>Клиент разрешил рассказать его историю без имени</b><br><span class="mut">Без разрешения я возьму из кейса только тему, без подробностей.</span></span><input type="checkbox" id="csok" ${c.ok ? 'checked' : ''}></label>
+    <div id="aiBox"></div>${c.id ? '<button class="btn alt wide" data-act="csDel">Удалить кейс</button>' : ''}`;
+    return foot(`<button class="btn alt" data-act="csSkip">${c.id ? 'Отмена' : 'Не сохранять'}</button><button class="btn" data-act="csSave">Сохранить</button>`);
+  }
+  const L = CS.d.items; foot('');
+  app.innerHTML = `<p>Добавь случаи из своей практики. Я оформлю каждый в кейс, а потом смогу писать по нему посты и брать из него живые примеры для тем.</p>
+  <label class="drop">Загрузить кейсы<span>Файл Word (.docx) или текст (.txt). В одном файле может быть несколько случаев.</span><input type="file" id="csf" accept=".docx,.txt,.md,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+  <label class="f" for="cst">Или расскажи здесь</label>${says('cs-story', 'случай из практики', `<textarea id="cst" data-cs="story" rows="6" maxlength="12000" placeholder="С чем пришёл клиент, как шла работа, что изменилось и что клиент об этом сказал">${esc(CS.text)}</textarea>`)}
+  <p class="mut" style="margin-top:6px">Имена, города и места работы убери заранее: текст уйдёт во внешний ИИ-сервис. Телефоны, почту и ссылки я вырежу до отправки.</p>
+  <button class="btn wide" data-act="csBuild">Собрать кейс</button><div id="aiBox"></div>
+  ${L.length ? `<h2>Сохранённые кейсы: ${L.length}</h2><label class="tg"><span>Брать из кейсов темы и примеры для текстов</span><input type="checkbox" id="csu" ${CS.d.use ? 'checked' : ''}></label>
+  ${L.map((c, i) => [c, i]).reverse().map(([c, i]) => `<div class="sc idea"><b>${esc(c.title)}</b><p class="mut">${c.ok ? esc((c.got || c.ask || c.did).slice(0, 140)) : 'Беру только тему: разрешение клиента не отмечено'}</p>${c.ok ? `<div class="row"><button class="btn" data-act="csUse" data-v="post,${i}">Пост по кейсу</button><button class="btn alt" data-act="csUse" data-v="scenario,${i}">Сценарий</button></div>` : ''}<button class="btn alt wide" data-act="csOpen" data-v="${i}"${c.ok ? ' style="margin-top:10px"' : ''}>Открыть</button></div>`).join('')}` : ''}`;
+};
+// Похожие на имена слова: с большой буквы посреди фразы или перед возрастом («Марина, 38 лет»).
+const nameLike = s => [...new Set([...s.matchAll(/(?<=[\p{Ll}\d,;»)] )\p{Lu}\p{Ll}{2,}|(?<!\p{L})\p{Lu}\p{Ll}{2,}(?=(?: \p{Lu}\p{Ll}+)?,? \d{2}(?:\D|$))/gu)].map(m => m[0]))].slice(0, 6);
+const csGo = (v = '') => { V.cases(); if (screen === 'cases') scrollTo(0, 0); if (v) toast(v); };
+const csNext = v => { CS.ed = CS.q[0] || null; CS.dirty = false; if (!CS.ed) { CS.n = 0; CS.cut = false; } csGo(v); };
+const CASE = {
+  async csLoad() { CS.retry = 'csLoad'; const d = await ask({ act: 'list' }, '', CASES_URL()); $('#wl')?.remove(); if (!d) return; CS.d = d; if (screen === 'cases') V.cases(); },
+  async csBuild() {
+    CS.retry = 'csBuild'; if (CS.text.replace(/\s/g, '').length < 40) return toast('Расскажи чуть подробнее: с чем пришёл клиент и что изменилось');
+    const nm = nameLike(CS.text); if (nm.length && !(await sure(`Похоже, в тексте остались имена или названия: ${nm.join(', ')}. Отправить как есть?`))) return $('#cst')?.focus();
+    const d = await ask({ act: 'build', text: CS.text }, 'Собираю кейс…', CASES_URL()); if (!d?.drafts?.length) return;
+    CS.q = d.drafts; CS.n = d.drafts.length; CS.cut = !!d.cut || CS.long; CS.text = ''; CS.long = false; csNext();
+  },
+  async csSave() {
+    CS.retry = 'csSave'; const c = CS.ed; if (!c) return; if (![c.ask, c.did, c.got].some(x => (x || '').trim())) return toast('Заполни хотя бы одно поле: с чем пришёл клиент, как шла работа или что изменилось');
+    const { hints, ...rest } = c, d = await ask({ act: 'save', case: rest }, 'Сохраняю…', CASES_URL()); if (!d?.items) return;
+    CS.d = d; if (!c.id) CS.q.shift(); for (const k of ['pCase', 'sCase']) if (S[k]?.id === d.id) { S[k] = c.ok ? { id: d.id, title: d.items.find(x => x.id === d.id).title } : null; save(); }
+    csNext(CS.q.length && !c.id ? 'Кейс сохранён. Проверь следующий.' : 'Кейс сохранён');
+  },
+  async csSkip() {
+    const c = CS.ed; if (c?.id ? CS.dirty && !(await sure('Закрыть без сохранения? Правки пропадут.')) : !(await sure('Не сохранять этот кейс?'))) return;
+    if (!c?.id) CS.q.shift(); csNext();
+  },
+  csOpen(i) { CS.ed = { ...CS.d.items[+i] }; CS.dirty = false; csGo(); },
+  async csDel() {
+    const c = CS.ed; if (!c?.id || !(await sure('Удалить этот кейс? Вернуть его не получится.'))) return;
+    CS.retry = 'csDel'; const d = await ask({ act: 'del', id: c.id }, 'Удаляю…', CASES_URL()); if (!d?.items) return;
+    CS.d = d; for (const k of ['pCase', 'sCase']) if (S[k]?.id === c.id) S[k] = null; save(); csNext('Кейс удалён');
+  },
+  // Пост или сценарий по кейсу: тема из названия, мысли автора остаются, если он их не убрал.
+  async csUse(v) {
+    const [to, i] = v.split(','), c = CS.d.items[+i], post = to === 'post', said = post ? 'pSaid' : 'sSaid'; if (!c?.ok) return;
+    if ((S[said] || '').trim() && await sure('В «Твоих мыслях» остался прошлый текст. Убрать его?')) S[said] = '';
+    S[post ? 'pCase' : 'sCase'] = { id: c.id, title: c.title }; S[post ? 'pTopic' : 'sTopic'] = c.title; if (post) S.pAngle = 'auto'; save(); go(to);
+    toast(`Кейс выбран. Нажми «${post ? S.postX ? 'Написать заново' : 'Написать пост' : S.scen ? 'Другой вариант' : 'Составить сценарий'}».`);
+  },
+  csOff(where) { S[where === 'post' ? 'pCase' : 'sCase'] = null; save(); const y = scrollY; V[where](); scrollTo(0, y); },
+  async csBack() { if (CS.ed) return CASE.csSkip(); go(['post', 'scenario', 'ideas'].includes(CS.from) ? CS.from : 'home'); },
+};
+async function csFile(el) {
+  const f = el.files[0]; el.value = ''; if (!f) return;
+  let t; try { t = await (await import('./casefile.js?v=2612270852')).readCaseFile(f); } catch (e) { return toast(FILE_ERR[e.why] || FILE_ERR.bad); }
+  if (screen !== 'cases' || CS.ed) return; if (t.replace(/\s/g, '').length < 40) return toast('В файле мало текста. Проверь, тот ли это файл.');
+  CS.text = t.slice(0, 12000); CS.long = t.length > 12000; V.cases(); $('#cst')?.scrollIntoView({ block: 'center' }); toast('Текст из файла в поле. Убери имена и нажми «Собрать кейс».');
+}
+async function csUse(box) { box.disabled = true; const on = box.checked, d = await ask({ act: 'use', on }, '', CASES_URL()); box.disabled = false; if (!d?.items) { box.checked = !on; return; } CS.d = d; toast(on ? 'Буду брать темы и примеры из кейсов' : 'Теперь беру кейс, только когда ты его выбираешь'); }
+
 /* ---------- диктовка ---------- */
 let ear = null;
 const cap1 = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -1092,7 +1171,7 @@ const FAIL = { 'not-allowed': INIT() ? 'Нет доступа к микрофо�
 function dict(v) {
   if (ear) return;
   const server = !!API && (!!INIT() || !browserCanListen); // встроенный браузер Telegram речь не распознаёт
-  const idea = v === 'idea', [k, n] = v.split('-'), field = () => app.querySelector(idea ? '[data-in="body"]' : `[data-${k}="${n}"]`), many = idea || ['body', 'sSaid', 'pSaid'].includes(n), named = idea && !S.topic.trim();
+  const idea = v === 'idea', [k, n] = v.split('-'), field = () => app.querySelector(idea ? '[data-in="body"]' : `[data-${k}="${n}"]`), many = idea || ['body', 'sSaid', 'pSaid', 'story'].includes(n), named = idea && !S.topic.trim();
   document.body.insertAdjacentHTML('beforeend', `<div class="sheet" id="ear" role="dialog" aria-modal="true" aria-labelledby="vt"><div class="box"><div class="h"><i id="vd"></i><b id="vt" aria-live="polite"></b></div>
     <p class="mut" id="vh"></p><div class="said" id="vx"></div><button class="btn alt wide" id="vm" data-act="earMore" hidden>Продолжить диктовку</button><button class="btn alt wide" id="vk" data-act="earKeys" hidden>Перейти к полю</button>
     <div class="row" style="margin-top:12px"><button class="btn alt" data-act="earNo">Отмена</button><button class="btn" id="vo" data-act="earOk" disabled>Готово</button></div>
@@ -1160,20 +1239,20 @@ const A = {
   take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
   async invent() { if (WH.c === undefined) return toast('Секунду, загружаю карточку'); if (!WH.c?.ok) { toast('Сначала расскажи, кто ты'); return go('who'); } const r = await ask({ mode: 'ideas', niche: WH.c.who, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
   async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
-  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'who' ? WH.retry : screen === 'spread' ? 'spreadRun' : screen === 'draw' ? 'draw' : 'write'](); },
+  code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'who' ? WH.retry : screen === 'cases' ? CS.retry : screen === 'post' ? 'postWrite' : screen === 'scenario' ? 'scenWrite' : screen === 'spread' ? 'spreadRun' : screen === 'draw' ? 'draw' : 'write'](); },
   sFormat(v) { S.sFormat = v; save(); const y = scrollY; V.scenario(); scrollTo(0, y); },
   pAngle(v) { S.pAngle = v; save(); const y = scrollY; V.post(); scrollTo(0, y); },
   async scenWrite() {
     if (!S.sTopic?.trim()) return toast('Сначала напиши тему');
-    const r = await ask({ mode: 'scenario', topic: S.sTopic, said: S.sSaid || '', format: S.sFormat || 'auto', niche: S.blog }, 'Расписываю сценарий по кадрам…');
-    if (r?.[0]?.shots?.length) { S.scen = r[0]; save(); if (screen === 'scenario') { V.scenario(); $('#aiBox')?.nextElementSibling?.scrollIntoView({ behavior: 'smooth' }); } }
+    const r = await ask({ mode: 'scenario', topic: S.sTopic, said: S.sSaid || '', format: S.sFormat || 'auto', niche: S.blog, caseId: S.sCase?.id }, 'Расписываю сценарий по кадрам…');
+    if (r?.[0]?.shots?.length) { S.scen = { ...r[0], byCase: !!S.sCase }; save(); if (screen === 'scenario') { V.scenario(); $('#aiBox')?.nextElementSibling?.scrollIntoView({ behavior: 'smooth' }); } }
   },
   async scenTake() { if (S.scen && await takeScen(S.scen)) { S.postCap = null; save(); } },
   async postWrite() {
     if (!S.pTopic?.trim()) return toast('Сначала напиши тему');
     if ((S.postText || '').trim() && S.postText !== S.postJoined && !(await sure('Заменить пост? Твои правки в нём пропадут.'))) return;
-    const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog, angle: S.pAngle || 'auto' }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
-    S.postX = { ...x, by: lastAI.by, fell: lastAI.fell }; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog, angle: S.pAngle || 'auto', caseId: S.pCase?.id }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
+    S.postX = { ...x, by: lastAI.by, fell: lastAI.fell, byCase: !!S.pCase }; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   },
   async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('#ped'); t.focus(); getSelection().selectAllChildren(t); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
   postMe: () => sendPost(false), postChan: () => sendPost(true),
@@ -1236,7 +1315,7 @@ const A = {
   postUndo() { if (S.postPrev == null) return; S.postText = S.postPrev; S.postPrev = null; save(); V.post(); toast('Вернул как было'); },
   openurl(v) { try { TG().openLink(v); } catch { open(v, '_blank'); } },
   ...TONE,
-  ...WHO, ...SPREAD,
+  ...WHO, ...CASE, ...SPREAD,
   dict, earOk: () => earOk(), earAgain, earNo, earMore() { $('#vm').hidden = true; ear.more(); }, earKeys() { const f = ear.field; earNo(); f()?.focus(); },
   format(v) { S.format = v; save(); V.idea(); }, hook(v) { S.hook = v; S.ownHook = ''; save(); $('#hooks').innerHTML = hookBox(); },
   build() {
@@ -1279,7 +1358,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612270842'), TP = () => import('./talkplay.js?v=2612270842');
+const TK = () => import('./talk.js?v=2612270852'), TP = () => import('./talkplay.js?v=2612270852');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1550,6 +1629,7 @@ function restyle() { if (screen === 'edit') { const t = player.t; reopt(); feed(
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b && !b.disabled) A[b.dataset.act](b.dataset.v); });
 document.addEventListener('paste', e => { const id = e.target?.id; if (id === 'cfin' || id === 'clin') setTimeout(() => A[id === 'cfin' ? 'cfSend' : 'clSend'](), 0); });
 document.addEventListener('change', e => { if (e.target.matches('[data-color]')) A.color(e.target.value); if (e.target.id === 'dly') setDaily(e.target.checked);
+  if (e.target.id === 'csf') csFile(e.target); if (e.target.id === 'csu') csUse(e.target); if (e.target.id === 'csok' && CS.ed) { CS.ed.ok = e.target.checked; CS.dirty = true; }
   if (e.target.dataset.spoff && S.spread) { const [k, i] = e.target.dataset.spoff.split('-'), o = S.spread.off ||= {}, l = o[k] ||= []; o[k] = e.target.checked ? l.filter(x => x !== +i) : [...l, +i]; S.spread.dirty = true; save(); const r = $('#spRedo'); if (r && !SP.stage) r.innerHTML = '<button class="btn wide" data-act="spreadRun">Переписать ролик и Threads без снятых пунктов</button>'; } });
 document.addEventListener('input', e => {
   if (e.target.dataset.tcap != null && TV) { TV.capEdit[e.target.dataset.tcap] = e.target.value; tTouch(); return; }
@@ -1559,6 +1639,8 @@ document.addEventListener('input', e => {
   if (t.dataset.cap) { S.caps[t.dataset.cap] = t.value; save(); count(t); }
   if (t.dataset.tf) toneEdit()[t.dataset.tf] = t.value;
   if (t.dataset.wf) whoEd()[t.dataset.wf] = t.value;
+  if (t.dataset.cs) { CS.text = t.value; if (!t.value) CS.long = false; }
+  if (t.dataset.cf && CS.ed) { CS.ed[t.dataset.cf] = t.value; CS.dirty = true; }
   if (t.dataset.sp && S.spread?.reels) { S.spread.reels[t.dataset.sp] = t.value; save(); spCount(t); }
   if (t.dataset.spt && S.spread?.threads) { const [i, j] = t.dataset.spt.split('-'), x = S.spread.threads[+i]; if (j == null) x.text = t.value; else x.chain[+j] = t.value; save(); spCount(t); }
   if (t.dataset.tq) { S.toneAns[t.dataset.tq] = t.value; save(); }

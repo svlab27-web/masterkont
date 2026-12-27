@@ -4,6 +4,7 @@
 // Переменные окружения: CRON_SECRET (Vercel сам присылает его в заголовке authorization), BOT_TOKEN, AI_KEY, BLOB_READ_WRITE_TOKEN.
 import crypto from 'node:crypto';
 import { askAI, loadStyle, loadWho } from './_ai.js';
+import { loadCases } from './_cases.js';
 import { tg, owners, esc, readJSON, writeJSON, prefsPath, saveDraft, draftUrl } from './_tg.js';
 
 const short = (s, n = 28) => (s.length <= n ? s : `${s.slice(0, n).replace(/[\s,.:;!?]+\S*$/, '')}…`); // тема на кнопке коротко
@@ -15,7 +16,8 @@ async function morning(id) {
   const me = await loadWho(id).catch(() => null); // карточка «Кто ты» вместо строки «О чём блог»
   if (!p.niche && !me?.ok) return false;
   const seen = Array.isArray(p.seen) ? p.seen : [];
-  const ideas = await askAI({ mode: 'ideas', niche: p.niche, seen, style: await loadStyle(id), who: me });
+  const box = await loadCases(id).catch(() => null); // темы из «Моих кейсов», если автор это не выключил
+  const ideas = await askAI({ mode: 'ideas', niche: p.niche, seen, style: await loadStyle(id), who: me, cases: box?.use ? box.items : [] });
   const ids = await Promise.all(ideas.map(idea => saveDraft({ idea, from: 'daily' })));
   const list = ideas.map((x, i) => `${i + 1}. <b>${esc(x.topic)}</b>\nПервая фраза: ${esc(x.hook)}`).join('\n\n');
   await tg('sendMessage', {
