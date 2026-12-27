@@ -85,3 +85,16 @@ test('три черновика: берём выбранный, с выдума�
   r = await run([d('🌙 Первый', 'Прилетел ко мне вопрос: «Почему не сплю?»'), d('🌙 Второй'), d('🌙 Третий')], { best: 2 }); assert.equal(r.x.hook, '🌙 Третий'); assert.ok(!r.seen.includes('Первый'));
   r = await run([null, d('🌙 Второй'), d('🌙 Третий')], null); assert.equal(r.x.hook, '🌙 Второй');
 });
+
+test('идея по настоящему случаю с многоточиями вместо фактов не показывается; ролику по случаю отдаём и путь, и главное', async () => {
+  const save = globalThis.fetch, kase = { id: 'a', ok: true, title: 'Блог', client: 'Клиент', ask: 'Полгода без заявок', did: 'Перечитали переписку', got: 'Через месяц четыре заявки', quote: '' }; let user = '';
+  const idea = (topic, lines, n) => ({ format: 'story', topic, hook: 'Почему молчит блог?', lines, cta: 'Сохрани', case: n });
+  const reply = f => { globalThis.fetch = async (u, o) => { const m = JSON.parse(o.body).messages; return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(f(m)) } }] })); }; };
+  reply(() => ({ ideas: [idea('Заготовка', ['Раньше я думала: …', 'Самым трудным было …', 'Теперь: …'], 1), idea('Случай', ['Полгода блог молчал', 'Перечитали переписку', 'Через месяц четыре заявки'], 1)] }));
+  try {
+    const list = await askAI({ mode: 'ideas', niche: 'блог', cases: [kase] }); assert.deepEqual(list.map(x => x.topic), ['Случай']);
+    reply(m => { if (m[0].content.startsWith('Ты пишешь за автора')) user = m[1].content; return m[0].content.includes('Выбери из случая только то') ? { why: '', odd: 'Писал, а заявок нет', scene: '', turn: 'Взяли слова покупателей', result: 'Четыре заявки', quote: '', check: 'Запишите вопрос' } : {}; });
+    await askAI({ mode: 'scenario', kase }).catch(() => {});
+    assert.ok(user.includes('Полгода без заявок') && user.includes('Через месяц четыре заявки') && user.includes('Что не сходилось: Писал, а заявок нет'), user);
+  } finally { globalThis.fetch = save; }
+});
