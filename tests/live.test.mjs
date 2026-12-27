@@ -32,12 +32,12 @@ test('один текст DeepSeek пишет по короткому задан
   const sys = sent[1].messages[0].content, user = sent[1].messages[1].content;
   assert.ok(sys.includes('Ты пишешь за автора') && sys.includes('на созвоне тишина') && sys.includes('обращаешься на «вы»') && sys.length < 12000, String(sys.length));
   assert.ok(user.includes('Случай это материал, а не план') && user.includes('Полгода без заявок'));
-  // выбор удался: писатель видит только выбранное, выдуманные слова клиента не проходят
+  // выбор удался: писатель видит выбранное, выдуманные слова клиента не проходят
   sent.length = 0; const ok = globalThis.fetch; let first = true;
   globalThis.fetch = async (u, o) => { if (!first) return ok(u, o); first = false; return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ odd: 'Писал каждый день, а заявок нет', why: '', turn: 'Взяли слова покупателей', result: 'Четыре заявки', quote: 'я прозрел', check: 'Перечитай последние вопросы' }) } }] })); };
   await askAI({ mode: 'post', topic: 'блог', kase }); globalThis.fetch = ok;
   const seen = sent[0].messages[1].content;
-  assert.ok(seen.includes('Что не сходилось: Писал каждый день') && !seen.includes('Полгода без заявок') && !seen.includes('прозрел') && !seen.includes('Что оказалось причиной'), seen);
+  assert.ok(seen.includes('Что не сходилось: Писал каждый день') && seen.includes('Полгода без заявок') && !seen.includes('прозрел') && !seen.includes('Что оказалось причиной'), seen); // причины нет, главного мало: отдаём и случай целиком
   sent.length = 0; await askAI({ mode: 'ideas', niche: 'блог' }).catch(() => {});
   assert.ok(!sent[0].messages[0].content.includes('Ты пишешь за автора') && !sent[0].messages[0].content.includes('"case":0'));
   sent.length = 0; globalThis.fetch = ok; await askAI({ mode: 'ideas', niche: 'блог', cases: [kase] }).catch(() => {}); globalThis.fetch = save;

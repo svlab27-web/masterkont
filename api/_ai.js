@@ -688,7 +688,7 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   recent = mode === 'post' && Array.isArray(recent) ? recent.filter(r => r && typeof r === 'object').slice(0, 8) : [];
   const picks = real && tell ? await pickTale(real, extra, 14000) : '';
   const me = whoBlock(picks ? { ...who, methods: '', skills: '', topics: '' } : who, one ? 220 : 400);
-  const data = `${me}<данные>\n${niche && !me ? `О чём блог и для кого: ${niche}\n` : ''}${topic ? `Тема: ${topic}\n` : ''}${picks ? `Мысли автора: ${extra ? `${extra}\n` : ''}Случай из практики (реальный, без имени)${mode === 'post' ? ', выбрано главное' : `:\n${caseText(real)}\nГлавное в нём, на этом держится рассказ`}:\n${picks}\n` : said ? `Мысли автора: ${said}\n` : ''}</данные>${picks ? '' : lit}${casesBlock(pool)}${pastBlock(recent)}`;
+  const data = `${me}<данные>\n${niche && !me ? `О чём блог и для кого: ${niche}\n` : ''}${topic ? `Тема: ${topic}\n` : ''}${picks ? `Мысли автора: ${extra ? `${extra}\n` : ''}Случай из практики (реальный, без имени)${mode === 'post' && picks.includes('Что оказалось причиной') ? ', выбрано главное' : `:\n${caseText(real)}\nГлавное в нём, на этом держится рассказ`}:\n${picks}\n` : said ? `Мысли автора: ${said}\n` : ''}</данные>${picks ? '' : lit}${casesBlock(pool)}${pastBlock(recent)}`;
   // угол поста: выбранный автором или «Подбери сам» (три угла, которых не было в последних постах)
   const cands = mode === 'post' && !ANGLE_HOW[angle] ? pickAngles(recent) : [];
   const shape = mode === 'post' && !isHeavy(`${topic}\n${said}`) ? pickShape(recent) : ''; // о тяжёлом пишем по бережным правилам, без вопроса в конце
