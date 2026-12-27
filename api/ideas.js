@@ -63,7 +63,7 @@ export default async function handler(req, res) {
   const now = Date.now(); while (hits.length && now - hits[0] > 36e5) hits.shift();
   if (hits.length >= HOUR) return no(429, 'limit'); hits.push(now);
   if (mode === 'fmt') {
-    try { return res.status(200).json({ text: await tidyPost(b.text) }); }
+    try { return res.status(200).json({ text: await tidyPost(b.text, store ? await loadStyle(uid).catch(() => null) : null) }); }
     catch (e) { if (e.code === 'changed') return no(422, 'changed'); console.error('tidy', e.name, e.message); return no(502, 'ai'); }
   }
   // Проба моделей (только первый владелец, только пост): model deepseek|gemini|gpt пишет пост целиком, в историю он не идёт.

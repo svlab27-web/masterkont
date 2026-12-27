@@ -60,7 +60,7 @@ test('ссылка на работу: латинская фамилия перв
 
 test('разбор без научной сверки: цифра без источника уходит в «не беру», ниша из карточки', async () => {
   answer = () => CORE; sent = []; pm = [];
-  const c = await spreadCore({ text: POST, style: null, who: { who: 'Психолог', ok: true } });
+  const c = await spreadCore({ text: POST, style: null, who: { who: 'Маркетолог', ok: true } });
   assert.equal(c.idea, 'Топлива с избытком, энергии нет');
   assert.deepEqual(c.claims.map(x => x.scope), ['all', 'channel', 'skip']);
   assert.equal(c.claims[2].why, 'в посте не назван источник');

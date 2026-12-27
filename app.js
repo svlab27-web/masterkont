@@ -1,10 +1,10 @@
-import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612261015';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612261015';
-import { listen, record, browserCanListen } from './voice.js?v=2612261015';
-import { NICHES, IDEAS } from './ideas.js?v=2612261015';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612261015';
-import { edAttach } from './postedit.js?v=2612261015';
-import { ANGLES } from './angles.js?v=2612261015';
+import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612270842';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612270842';
+import { listen, record, browserCanListen } from './voice.js?v=2612270842';
+import { NICHES, IDEAS } from './ideas.js?v=2612270842';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612270842';
+import { edAttach } from './postedit.js?v=2612270842';
+import { ANGLES } from './angles.js?v=2612270842';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -646,7 +646,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612261015');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612270842');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -907,7 +907,7 @@ const TONE = {
 // SP.stage: '' | 'core' (разбор поста) | 'more' (ролик и Threads пишутся параллельно); SP.err: код ошибки.
 const SP = { stage: '', err: '' };
 const SP_KIND = { claim: 'Смелое утверждение', question: 'Вопрос', against: 'Мнение против совета', invite: 'Приглашение к разговору' };
-const SP_SCOPE = { all: 'везде', channel: 'только в канале', skip: 'не беру' };
+const SP_SCOPE = { all: 'везде', own: 'твоя мысль', channel: 'только в канале', skip: 'не беру' };
 const SP_LIST = [['scenes', 'Бытовые сцены'], ['advice', 'Советы'], ['disputes', 'Спорные места']];
 const SP_ERR = { short: 'Пост слишком короткий: нужно хотя бы 200 знаков.', core: 'Сначала нажми «Разложить заново».' };
 const SPREAD_I = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h6M10 12l9-6M10 12h9M10 12l9 6"/></svg>';
@@ -947,13 +947,14 @@ const spCount = t => { const e = $('#' + t.dataset.cid); if (!e) return; const n
 const spField = (key, v, max, label, id) => `<textarea data-sp="${key}" data-max="${max}" data-cid="${id}" aria-label="${label}">${esc(v)}</textarea>`;
 function spCoreHtml(c) {
   const claim = (x, i) => {
-    const chip = `<span class="scope ${x.scope}">${SP_SCOPE[x.scope]}</span>`, info = `${chip}${esc(x.text)}${x.who ? `<br><span class="mut">${esc(x.who)}</span>` : ''}${x.why ? `<br><span class="mut">${x.scope === 'skip' ? 'Почему: ' : ''}${esc(x.why)}</span>` : ''}`;
+    const chip = x.scope === 'own' ? '' : `<span class="scope ${x.scope}">${SP_SCOPE[x.scope]}</span>`, info = `${chip}${esc(x.text)}${x.who ? `<br><span class="mut">${esc(x.who)}</span>` : ''}${x.why ? `<br><span class="mut">${x.scope === 'skip' ? 'Почему: ' : ''}${esc(x.why)}</span>` : ''}`;
     return x.scope === 'skip' ? `<div class="tg spi"><span>${info}</span></div>` : `<label class="tg spi"><span>${info}</span><input type="checkbox" data-spoff="claims-${i}" ${spIsOff('claims', i) ? '' : 'checked'} aria-label="Брать: ${esc(x.text)}"></label>`;
   };
   const items = (k, name) => c[k]?.length ? `<p class="sph">${name}</p>${c[k].map((s, i) => `<label class="tg spi"><span>${esc(s)}</span><input type="checkbox" data-spoff="${k}-${i}" ${spIsOff(k, i) ? '' : 'checked'} aria-label="Брать: ${esc(s)}"></label>`).join('')}` : '';
   return `<h2>Что я взял из поста</h2><p class="mut">Сними галочку с того, что не должно попасть в ролик и Threads.</p>
     <div class="note"><p style="margin:0 0 6px"><b>Главная мысль:</b> ${esc(c.idea)}</p>${c.cause ? `<p style="margin:0"><b>Причина:</b> ${esc(c.cause)}</p>` : ''}</div>
-    ${c.claims.length ? `<p class="sph">Факты и цифры</p>${c.claims.map(claim).join('')}<p class="mut">«Везде»: можно в ролик и Threads. «Только в канале»: факт верен с оговорками или тема требует специалиста. В ролик и Threads такое не идёт, там об этом можно только спросить. «Не беру»: у факта нет источника или источник его не подтверждает.</p>` : ''}
+    ${c.claims.some(x => x.scope === 'own') ? `<p class="sph">Твои мысли</p>${c.claims.map((x, i) => x.scope === 'own' ? claim(x, i) : '').join('')}` : ''}
+    ${c.claims.some(x => x.scope !== 'own') ? `<p class="sph">Факты и цифры</p>${c.claims.map((x, i) => x.scope === 'own' ? '' : claim(x, i)).join('')}<p class="mut">«Везде»: можно в ролик и Threads. «Только в канале»: факт верен с оговорками или тема требует специалиста. В ролик и Threads такое не идёт, там об этом можно только спросить. «Не беру»: у факта нет источника или источник его не подтверждает.</p>` : ''}
     ${SP_LIST.map(([k, n]) => items(k, n)).join('')}
     ${c.specialist?.length ? `<p class="mut">Темы, где нужен специалист, остаются только в канале: ${esc(c.specialist.join(', '))}.</p>` : ''}
     ${c.notes?.length ? `<div class="note warn"><b>Что стоит поправить в посте</b><ul style="margin:6px 0 0;padding-left:20px">${c.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><p class="mut" style="margin:6px 0 0">Пост я не менял. Поправь его в канале, потом нажми «Разложить заново».</p></div>` : ''}
@@ -1278,7 +1279,7 @@ async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612261015'), TP = () => import('./talkplay.js?v=2612261015');
+const TK = () => import('./talk.js?v=2612270842'), TP = () => import('./talkplay.js?v=2612270842');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
