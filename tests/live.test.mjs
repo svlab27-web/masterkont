@@ -98,3 +98,10 @@ test('идея по настоящему случаю с многоточиям�
     assert.ok(user.includes('Полгода без заявок') && user.includes('Через месяц четыре заявки') && user.includes('Что не сходилось: Писал, а заявок нет'), user);
   } finally { globalThis.fetch = save; }
 });
+
+test('начало первой строки не повторяется в посте', async () => {
+  const save = globalThis.fetch, run = async (hook, post) => { globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ ideas: [{ topic: 'Утро', hook, post, cta: 'Что было на завтрак? 👇' }] }) } }] }));
+    try { return (await askAI({ mode: 'post', topic: 'утро' }))[0].post; } finally { globalThis.fetch = save; } };
+  assert.ok((await run('🌙 Утром ни сил, ни желания вставать: день с кофе', '🌙 Утром ни сил, ни желания вставать. День начинался с кофе.\n\nДальше хуже.')).startsWith('День начинался с кофе.'));
+  assert.ok((await run('🌙 Утро без сил', 'Утром она пила кофе. День начинался поздно.\n\nДальше хуже.')).startsWith('Утром она пила кофе.'));
+});

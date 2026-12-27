@@ -644,6 +644,8 @@ function postIdea(x, sources, style) {
   // пост пишется строками: строки одного куска идут подряд, между кусками пустая строка
   const ps = String(x.post ?? '').replace(/\r/g, '').replace(/#[\p{L}\d_]+/gu, '').split(/\n[ \t]*\n/).map(p => p.split('\n').map(line).filter(Boolean).join('\n')).filter(Boolean);
   if (ps.length > 1 && same(bare(ps[0]), hook)) ps.shift(); // первую строку и призыв ИИ иногда повторяет в тексте
+  const echo = ps.length && /^[^\p{L}\d«>]*([^.!?…\n]{8,}[.!?…]+)\s+(?=\S)/u.exec(ps[0]), plain = t => (t.toLowerCase().match(/[\p{L}\d]+/gu) || []).join(' ');
+  if (echo && `${plain(hook)} `.startsWith(`${plain(echo[1])} `)) ps[0] = ps[0].slice(echo[0].length); // пост начинается с куска первой строки: читатель видит его дважды
   if (ps.length > 1 && same(bare(ps.at(-1)), cta)) ps.pop();
   // номера исследований читателю не нужны: они в списке источников
   for (let i = 0; i < ps.length; i++) ps[i] = ps[i].replace(/\s*\((?:(?:исследовани\p{L}*|работ\p{L}*|PMID)?:?\s*)?\d{7,9}(?:\s*[,;]\s*(?:PMID:?\s*)?\d{7,9})*\)/giu, '');
