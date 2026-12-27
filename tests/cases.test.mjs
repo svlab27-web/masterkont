@@ -62,6 +62,7 @@ test('пост по кейсу: факты в задании, угол «слу�
   store.clear(); const { body } = await call(cases, { act: 'save', case: CASE });
   sent = []; answer = b => /Верни только JSON \{"hook"/.test(b.messages[0].content) ? {} : POST;
   const r = await call(ideas, { mode: 'post', caseId: body.id });
+  assert.ok(user().includes('<случай>') && user().includes('Засыпает за 20 минут')); sent.shift(); // сначала выбор главного; не вышло, пишем по случаю целиком
   assert.equal(r.code, 200); assert.ok(user().includes('Засыпает за 20 минут') && user().includes(C.CASE_RULE.slice(0, 40)) && !user().includes('<случаи>'));
   assert.equal(r.body.ideas[0].angle, 'story'); assert.deepEqual(r.body.ideas[0].from, { id: body.id, title: CASE.title });
   assert.equal((await call(ideas, { mode: 'post', caseId: 'net' })).body.error, 'casegone');
