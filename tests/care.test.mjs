@@ -77,8 +77,8 @@ test('пост о мыслях о смерти: без смайликов, во�
   assert.ok(x.post.includes('> **1. Почему так?**') && x.post.includes('Сил нет давно.') && !x.post.includes('не про смерть'), x.post);
   assert.ok(x.post.endsWith('Звони 112 или на телефон доверия, попроси близкого побыть рядом.'), x.post);
   assert.equal(x.cta, 'Сохрани номер 112: он может понадобиться тебе или близкому');
-  assert.ok(sys(sent[0]).includes('Тема текста: мысли о смерти') && !sys(sent[0]).includes('всего иконок и эмодзи'));
-  assert.ok(sys(sent[1]).includes('14. Безопасность читателя') && sys(sent[1]).includes('заочно решает'));
+  assert.ok(sys(sent[0]).includes('Тема текста: мысли о смерти') && !sys(sent[0]).includes('всего иконок и эмодзи')); assert.ok(!JSON.stringify(sent[0]).includes('Вид поста'));
+  assert.ok(sys(sent[1]).includes('15. Безопасность читателя') && sys(sent[1]).includes('заочно решает'));
   assert.ok(x.check.some(c => c.includes('на сессиях')), JSON.stringify(x.check));
 });
 test('стиль «без смайликов» выполняется в посте и при оформлении, у остальных всё как было', async () => {

@@ -19,7 +19,7 @@ globalThis.fetch = async (url, o) => {
 const resMock = () => { const r = { code: 0, body: null }; r.setHeader = () => {}; r.status = c => { r.code = c; return r; }; r.json = b => { r.body = b; return r; }; r.end = () => r; return r; };
 const { default: ideas } = await imp('api/ideas.js');
 const { askAI, ANGLE_HOW, pickAngles, POST } = await imp('api/_ai.js');
-const { alike, repeats, sameStarts, postIssues, histPath, postOf } = await imp('api/_hist.js');
+const { alike, repeats, sameStarts, postIssues, histPath, postOf, SHAPES, pickShape, saveHist } = await imp('api/_hist.js');
 const { ANGLES } = await imp('angles.js');
 const call = async body => { const res = resMock(); await ideas({ method: 'POST', body, headers: { 'x-mk-code': 'kod' } }, res); return res; };
 
@@ -55,7 +55,7 @@ test('пост: угол и прошлые посты в задании, пох�
   const user = seen[0][1].content;
   assert.ok(user.includes('Угол поста «Миф и правда»') && user.includes('<прошлые посты>') && user.includes('Полчаса прогулки перед сном'), user);
   const edit = seen[1][0].content;
-  assert.ok(edit.includes('13. Однотипность') && edit.includes('похожа на первую строку прошлого поста') && edit.includes('Строка «А оно нам надо? Нет.» повторяет прошлый пост'), edit);
+  assert.ok(edit.includes('14. Однотипность') && edit.includes('похожа на первую строку прошлого поста') && edit.includes('Строка «А оно нам надо? Нет.» повторяет прошлый пост'), edit);
   assert.equal(x.hook, '🌙 «Без таблетки не усну», а тело уже готово', 'первая похожая строка из трёх пропущена');
   assert.ok(x.post.includes('Зачем нам это? Совсем не нужно.') && !x.post.includes('А оно нам надо'), x.post);
   assert.ok(seen[3][1].content.includes('<строки>\nА оно нам надо? Нет.\n</строки>'));
@@ -106,4 +106,15 @@ test('«Но давайте разбираться» в середине абз�
   replies = [{ ideas: [{ topic: 'Кофе', hook: '☕ Кофе натощак', post: 'Многие боятся кофе натощак. Но давайте разбираться.\n\nТекст.', cta: 'Пьёте?' }] }, {}];
   const [x] = await askAI({ mode: 'post', topic: 'кофе', angle: 'myth' });
   assert.equal(x.post, 'Многие боятся кофе натощак.\n\nТекст.');
+});
+
+test('вид поста: идёт по кругу, помнится и не теряется, когда пост вышел в канал', async () => {
+  const all = Object.keys(SHAPES); let rec = []; const got = [];
+  for (let i = 0; i < 5; i++) { const shape = pickShape(rec); got.push(shape); rec = [{ shape }, ...rec]; }
+  assert.deepEqual(got, [...all, all[0]]);
+  assert.equal(pickShape([{ hook: 'без вида' }, { shape: 'one' }]), 'turns');
+  store.clear(); await saveHist('111', { hook: 'Звонок лучше письма', post: 'Клиент молчит третий день.\nЧто делать?', shape: 'list', angle: 'think' }, []);
+  const one = JSON.parse(store.get(histPath('111'))); assert.equal(one[0].shape, 'list');
+  await saveHist('111', { hook: 'Звонок лучше письма', post: 'Клиент молчит третий день.\nЧто делать?' }, one);
+  const two = JSON.parse(store.get(histPath('111'))); assert.equal(two.length, 1); assert.equal(two[0].shape, 'list'); store.clear();
 });

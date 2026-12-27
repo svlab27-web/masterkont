@@ -33,6 +33,7 @@ export default async function handler(req, res) {
     if (b.act === 'broll') {
       const items = (Array.isArray(b.segs) ? b.segs : []).slice(0, 160).map(s => ({ i: +s?.i, text: String(s?.text || '').slice(0, 300), d: Math.max(0, Math.min(60, +s?.d || 0)) })).filter(s => Number.isInteger(s.i) && s.text);
       const list = await broll(items), site = stockSite(), key = !!site;
+      if (b.names) return res.status(200).json({ broll: list.map(x => ({ q: x.q, ru: x.ru })), stock: key, site }); // подсказки, что искать, без самих видео
       if (key) await Promise.all(list.map(async x => { try { x.list = await stock(x.q); } catch (e) { console.error('talk stock', e.message); x.list = []; } }));
       console.log('talk broll', uid, items.length, list.length, key ? list.map(x => x.list.length).join('') : 'nokey');
       return res.status(200).json({ broll: list, stock: key, site });

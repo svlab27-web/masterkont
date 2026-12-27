@@ -1,10 +1,11 @@
-import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612270852';
-import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612270852';
-import { listen, record, browserCanListen } from './voice.js?v=2612270852';
-import { NICHES, IDEAS } from './ideas.js?v=2612270852';
-import { tgHtml, tgPlain } from './tgfmt.js?v=2612270852';
-import { edAttach } from './postedit.js?v=2612270852';
-import { ANGLES } from './angles.js?v=2612270852';
+import { Player, wake, buildTimeline, voLines, voText, voFast, drawSlide, drawSample, loadFonts, inkOn, words, W, H, PALETTES, FONTS, STYLES } from './engine.js?v=2612270906';
+import { FX_LIST, CUT_LIST, MUSIC_LIST, BPM, fxBuffer } from './sound.js?v=2612270906';
+import { listen, record, browserCanListen } from './voice.js?v=2612270906';
+import { NICHES, IDEAS } from './ideas.js?v=2612270906';
+import { tgHtml, tgPlain } from './tgfmt.js?v=2612270906';
+import { edAttach } from './postedit.js?v=2612270906';
+import { ANGLES } from './angles.js?v=2612270906';
+import { keyWord, gentle, sayCaption, shortQ } from './textkit.js?v=2612270906';
 
 const $ = (s, r = document) => r.querySelector(s), app = $('#app'), bar = $('#bar');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -82,7 +83,7 @@ const parse = s => { // *слово* в тексте означает выдел
   const list = words(s).map((w, i) => { if (w.startsWith('*')) on = true; if (on) hl.push(i); if (/\*[.,!?:;»"]*$/.test(w)) on = false; return w.replaceAll('*', ''); });
   return { text: list.join(' '), hl };
 };
-const autoHl = t => { const l = words(t); let b = l.findIndex(w => /\d/.test(w)); if (b < 0) { let m = 4; l.forEach((w, i) => { const n = w.replace(/[^a-zа-яё]/gi, '').length; if (n >= m) { m = n; b = i; } }); } return b < 0 ? [] : [b]; };
+const autoHl = t => { const b = keyWord(words(t), S.topic); return b < 0 ? [] : [b]; };
 const bodyLines = () => {
   let L = S.body.split('\n').map(x => x.trim()).filter(Boolean);
   L = L.flatMap(x => words(x).length > 14 ? x.match(/[^.!?…]+[.!?…]*/g).map(y => y.trim()).filter(Boolean) : [x]);
@@ -93,7 +94,13 @@ function makeScenes() {
   const hk = parse(S.hook), out = [{ role: 'hook', ...hk, hl: hk.hl.length ? hk.hl : autoHl(hk.text) }];
   bodyLines().forEach(t => { const p = parse(t); out.push({ role: 'body', ...p, hl: p.hl.length ? p.hl : autoHl(p.text) }); });
   if (S.cta.trim()) { const p = parse(S.cta); out.push({ role: 'cta', ...p, hl: p.hl.length ? p.hl : autoHl(p.text) }); }
-  S.scenes = out; S.caps = null; touch();
+  S.scenes = out; S.caps = null; softLook(); touch();
+}
+// Чувствительная тема или автор-психолог: темп спокойный, без ударов и вспышек. Что человек выбрал сам, не трогаем.
+const SOFT = { pace: 'calm', fx: 'none', cut: 'none' };
+function softLook() {
+  if (S.lookMine || (!S.soft && ['pace', 'fx', 'cut'].some(k => S[k] !== FRESH[k]))) return; const soft = gentle(`${S.topic}\n${S.body}`, S.whoIs || '');
+  if (soft && !S.soft) Object.assign(S, { was: { pace: S.pace, fx: S.fx, cut: S.cut } }, SOFT, { soft: true }); else if (!soft && S.soft) Object.assign(S, S.was || {}, { soft: false });
 }
 function makeCaps() {
   const t = r => S.scenes.filter(s => s.role === r && s.text.trim()).map(s => s.text.trim()), hook = t('hook')[0] || '', cta = t('cta')[0] || '', pts = t('body');
@@ -104,7 +111,8 @@ function makeCaps() {
   const tgFull = j([hook && `**${hook}**`, pts.map(x => '• ' + x).join('\n'), cta]); // в Telegram первая строка жирным, остальным соцсетям разметка не нужна
   // ролик из раскладки поста: в Instagram и TikTok глубокая подпись, к ней слова темы хештегами (всего до 5)
   const pc = S.postCap?.caption?.trim(), ptags = pc ? [...new Set([...tags.split(' ').filter(Boolean), ...(S.postCap.tags || []).map(w => '#' + w.replace(/[^\p{L}\d_]/gu, ''))])].filter(w => w.length > 1).slice(0, 5).join(' ') : '';
-  S.caps = { ig: pc ? j([pc, ptags]) : j([full, tags]), tt: pc ? j([pc, ptags]) : j([hook, cta, tags]), tg: tgFull, th: full.length <= 500 ? full : j([hook, cta]).slice(0, 500) }; save();
+  const told = sayCaption(S.scenes); // сценарий со словами вслух: подпись раскрывает ролик, а не повторяет надписи
+  S.caps = { ig: pc ? j([pc, ptags]) : told ? j([told, cta, tags]) : j([full, tags]), tt: pc ? j([pc, ptags]) : j([hook, cta, tags]), tg: tgFull, th: full.length <= 500 ? full : j([hook, cta]).slice(0, 500) }; save();
 }
 
 // У старых черновиков нет подписи для Threads: добавляем только её, подписи, которые человек уже правил, не трогаем.
@@ -140,18 +148,26 @@ async function addFile(file, keep) { // keep: id файла, который уж
 // Поиск в Pixabay через наш сервер; нажатый вариант скачивается на телефон и встаёт в ролик последним, как свой файл.
 let STK = null; // {q, kind: 'video' | 'photo', list, page, busy, added: {id}, load: {id}}
 const stkHtml = () => { const site = STK.list[0]?.site || 'Pixabay';
-  return `<h2>Фотобанк</h2><div class="row brq"><input id="stq" value="${esc(STK.q)}" placeholder="Что показать? Например: ноутбук на столе" aria-label="Что найти в фотобанке"><button class="btn alt" data-act="stfind">Найти</button></div>
+  return `<h2>Фотобанк</h2><div class="row brq"><input type="text" id="stq" value="${esc(STK.q)}" placeholder="Что показать? Например: ноутбук на столе" aria-label="Что найти в фотобанке"><button class="btn alt" data-act="stfind">Найти</button></div>
+  ${STK.hints === null ? '<p class="mut" role="status">Читаю текст ролика и подбираю, что искать…</p>' : STK.hints?.length ? `<p class="mut">Что можно поискать по твоему тексту:</p>${sel(STK.hints.map((h, i) => [String(i), esc(h.ru)]), STK.hint, 'sthint')}` : '<p class="mut">Ищи по 1–3 словам о том, что видно в кадре: «уставшая женщина», «чашка чая».</p>'}
   ${sel([['video', 'Видео'], ['photo', 'Фото']], STK.kind, 'stkind')}
   ${STK.busy && !STK.list.length ? '<p class="mut" role="status">Ищу…</p>' : ''}
   ${STK.list.length ? `<div class="stg">${STK.list.map((v, k) => `<button class="brv${STK.added[v.id] ? ' on' : ''}" data-act="stadd" data-v="${k}" aria-label="${v.kind === 'photo' ? 'Фото' : 'Видео'} ${k + 1}${STK.added[v.id] ? ', уже в ролике' : ''}"><img src="${esc(v.img)}" alt="" loading="lazy">${STK.load[v.id] ? '<i>загружаю…</i>' : STK.added[v.id] ? '<i>✓ в ролике</i>' : v.kind === 'video' ? `<i>${Math.round(v.dur)} с</i>` : ''}</button>`).join('')}</div>
   <button class="chip" data-act="stmore"${STK.busy ? ' disabled' : ''}>${STK.busy ? 'Ищу…' : 'Ещё варианты'}</button>` : ''}
   <p class="mut">Нажми на вариант, и он встанет в ролик последним. Видео и фото: <a href="${site === 'Pexels' ? 'https://www.pexels.com' : 'https://pixabay.com'}" target="_blank" rel="noopener">${esc(site)}</a>, бесплатно.</p>`; };
-function stBind() { const q = $('#stq'); if (!q) return; q.oninput = e => { STK.q = e.target.value; }; q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); A.stfind(); } }; }
+function stBind() { const q = $('#stq'); if (!q) return; q.oninput = e => { STK.q = e.target.value; STK.en = ''; STK.hint = ''; }; q.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); A.stfind(); } }; }
 function stDraw() { const el = $('#stk'); if (!el) return; el.innerHTML = stkHtml(); stBind(); }
+// Что искать: ИИ по тексту ролика называет 3–6 предметов и действий, которые можно показать. Не ответил: человек пишет сам.
+async function stHints() {
+  const me = STK, segs = S.scenes.filter(s => s.role !== 'cta' && s.text.trim()).map((s, i) => ({ i, text: `${s.text}${s.say ? `. ${s.say}` : ''}`.slice(0, 300), d: 5 }));
+  let list = []; if (segs.length >= 3) try { list = (await talkApi(JSON.stringify({ act: 'broll', names: true, segs: [{ i: 90, text: S.topic || 'Начало', d: 1 }, ...segs, { i: 91, text: 'Конец', d: 1 }] }), true)).broll || []; } catch {}
+  if (STK !== me) return; me.hints = list.filter((h, i) => h.ru && h.q && list.findIndex(x => x.ru === h.ru) === i);
+  if (me.q || me.busy) return stDraw(); if (me.hints.length) return A.sthint('0'); stDraw(); if (screen === 'media') $('#stq')?.focus();
+}
 async function stFind(page) {
   if (!STK || STK.busy) return; STK.busy = true; if (page === 1) STK.list = []; stDraw();
   try {
-    const d = await talkApi(JSON.stringify({ act: 'stock', q: STK.q, page, n: 9, kind: STK.kind, lite: true }), true);
+    const d = await talkApi(JSON.stringify({ act: 'stock', q: STK.en || STK.q, page, n: 9, kind: STK.kind, lite: true }), true);
     const fresh = (d.list || []).filter(x => !STK.list.some(y => y.id === x.id));
     if (!fresh.length) toast(page > 1 ? 'Больше вариантов нет.' : 'Ничего не нашлось. Попробуй другими словами.');
     else { STK.list = [...STK.list, ...fresh]; STK.page = page; }
@@ -234,6 +250,7 @@ const V = {
     const can = S.scenes.length > 1, car = S.dest === 'carousel', P = PALETTES[S.pal];
     const item = (act, v, icon, b, span) => `<button class="go" data-act="${act}" data-v="${v}"><i>${icon}</i><div><b>${b}</b><span>${span}</span></div></button>`;
     app.innerHTML = `<h1>Я твой контент-конвейер</h1><p>От идеи до готового рилса, карусели и поста: твоими словами и в твоём стиле.</p><div id="acc">${noAccess ? accessNote() : ''}</div>
+    ${AI && S.whoOk === false && !noAccess ? item('go', 'who', '?', 'Начни отсюда: кто ты', 'Расскажи о себе, и темы с текстами будут под тебя').replace('class="go"', 'class="go main"') : ''}
     ${result ? `<button class="go main" data-act="go" data-v="publish"><i>▶</i><div><b>Готовый ролик</b><span>${Math.round(result.sec)} сек. ${INIT() ? 'Прислать себе в чат или опубликовать в канал' : 'Сохранить или отправить в соцсеть'}</span></div></button>` : ''}
     ${can ? `<button class="go${result ? '' : ' main'}" data-act="go" data-v="${car ? 'carousel' : 'text'}"><i>✎</i><div><b>Продолжить черновик</b><span>${car ? 'Карусель: ' : ''}${esc(S.scenes[0].text)}</span></div></button>` : ''}
     ${item('go', 'ideas', BULB, 'Идеи на сегодня', 'Темы под твой блог и пример текста')}
@@ -246,6 +263,7 @@ const V = {
     ${AI ? item('drawFrom', 'home', PIC, 'Картинка', 'Нарисую по описанию, без надписей') : ''}
     ${AI ? item('go', 'cases', FOLDER, 'Мои кейсы', 'Случаи из практики для постов и тем') : ''}
     ${item('go', 'pub', SEND, 'Публикация', 'Канал в Telegram, ролик и карусель')}`;
+    whoPeek();
     if (INIT() && chan === undefined) checkChan(); // внутри Telegram сразу видно, есть ли доступ
   },
   idea() {
@@ -262,7 +280,7 @@ const V = {
     foot(`<button class="btn" data-act="build">${S.dest === 'carousel' ? 'Разложить по слайдам' : 'Разбить на экраны'}</button>`);
   },
   ideas() {
-    const card = (x, k) => `<div class="sc idea"><b>${esc(x.topic)}</b><p class="mut">${FORMATS[x.format].n}${x.from?.title ? `. По кейсу «${esc(x.from.title)}»` : ''}</p><ol>${[x.hook, ...x.body.split('\n'), x.cta].filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ol>${x.tip ? `<p class="mut">${esc(x.tip)}</p>` : ''}<button class="btn alt wide" data-act="take" data-v="${k}">Взять эту идею</button></div>`;
+    const card = (x, k) => `<div class="sc idea"><b>${esc(x.topic)}</b><p class="mut">${FORMATS[x.format].n}${x.from?.title ? `. По кейсу «${esc(x.from.title)}»` : ''}</p><ol>${[x.hook, ...x.body.split('\n'), x.cta].filter(Boolean).map(t => `<li>${esc(t)}</li>`).join('')}</ol>${x.tip ? `<p class="mut">${esc(x.tip)}</p>` : ''}<p class="mut" style="margin:10px 0 6px">Что из неё сделать?</p><div class="row three">${[...(AI ? [['post', 'Пост']] : []), ['carousel', 'Карусель'], ['reels', 'Рилс']].map(([to, n]) => `<button class="btn alt" data-act="take" data-v="${to},${k}">${n}</button>`).join('')}</div></div>`;
     if (INIT() && daily === undefined) checkChan();
     app.innerHTML = `${AI ? `<h2>Придумать под твой блог</h2>${WH.c === undefined ? '<p class="note" role="status">Загружаю твою карточку…</p>' : whoTop()}<div id="whoBox"></div>
     ${INIT() ? `<label class="tg"><span>Присылать 4 идеи каждое утро в бот, с 8 до 9 по Алматы</span><input type="checkbox" id="dly" ${daily?.on ? 'checked' : ''} ${daily === undefined ? 'disabled' : ''}></label>` : ''}<button class="btn alt wide" data-act="go" data-v="cases" style="margin-bottom:10px">Мои кейсы: добавить живые примеры</button><button class="btn wide" data-act="invent">${S.ai.length ? 'Придумать другие идеи' : 'Придумать идеи'}</button><div id="aiBox"></div>${S.ai.map((x, i) => card(x, 'ai-' + i)).join('')}` : ''}
@@ -287,7 +305,7 @@ const V = {
   edit() {
     app.innerHTML = `<div class="stage"><canvas id="cv" width="${W}" height="${H}"></canvas><button class="pl" data-act="play" aria-label="Смотреть"><i>▶</i></button></div>
     <div class="seek"><span id="now">0:00</span><input type="range" id="sk" min="0" max="1000" value="0" aria-label="Перемотка"><span id="all"></span></div>
-    <div id="outb">${outBox()}</div>
+    <div id="outb">${outBox()}</div>${S.soft && S.pace === 'calm' ? '<div class="note" id="softn">Тема непростая, поэтому я сделал ролик спокойным: без тряски и резких звуков. Темп можно поменять на вкладке «Вид».</div>' : ''}
     <div class="tabs">${[['text', 'Текст'], ['sound', 'Звук'], ['look', 'Вид']].map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${n}</button>`).join('')}</div><div id="opt">${opts()}</div>`;
     mount(); foot(`<button class="btn" data-act="render">Собрать готовое видео</button>`);
   },
@@ -318,7 +336,7 @@ const V = {
       ${says(`sc-${i}`, `текст слайда ${i + 1}`, `<textarea data-sc="${i}" aria-label="Текст слайда ${i + 1}">${esc(s.text)}</textarea>`)}<div class="ws" id="ws${i}">${chips(i)}</div>${picChips(i)}</div>`).join('')}
     <button class="btn alt wide" data-act="add">Добавить слайд</button>
     <h2>Стиль</h2>${palRow()}<button class="btn alt wide" style="margin-top:12px" data-act="go" data-v="style">Шрифт, палитра и вид надписей</button>
-    ${INIT() ? '<p class="mut" style="margin-top:12px">В канал карусель уйдёт альбомом. Подпись возьмётся из поля Telegram на шаге «Публикация».</p>' : ''}<div id="mebox"></div>${INIT() ? socSection('slides') : ''}`;
+    ${INIT() ? '<p class="mut" style="margin-top:12px">В канал карусель уйдёт альбомом. Подпись возьмётся из поля Telegram на шаге «Публикация».</p>' : ''}<div id="mebox"></div>${INIT() ? socSection('slides') : ''}<button class="btn alt wide" style="margin-top:18px" data-act="start" data-v="carousel">Новая карусель на другую тему</button>`;
     drawSlides(); paintThumbs(); bindFiles(6, 'В карусели', () => restyle());
     if (INIT()) { carFoot(); if (chan === undefined) checkChan(); } else foot(`<button class="btn" data-act="slides">Сохранить слайды</button>`);
   },
@@ -332,7 +350,7 @@ V.scenario = () => {
   const x = S.scen;
   app.innerHTML = `<p>Расскажи, о чём ролик, и я распишу его по кадрам: что снять телефоном, какая надпись на экране и что сказать вслух.</p>
   <label class="f">Тема</label>${says('in-sTopic', 'тема сценария', `<input type="text" data-in="sTopic" placeholder="Например: почему клиенты не возвращаются" value="${esc(S.sTopic || '')}" maxlength="70" aria-label="Тема сценария">`)}
-  <label class="f" for="ss">Твои мысли</label>${says('in-sSaid', 'мысли для сценария', `<textarea id="ss" data-in="sSaid" rows="4" placeholder="Что хочешь сказать, пример из жизни, вопрос клиента">${esc(S.sSaid || '')}</textarea>`)}${caseRow('scenario')}
+  <label class="f" for="ss">Твои мысли</label>${says('in-sSaid', 'мысли для сценария', `<textarea id="ss" data-in="sSaid" rows="4" placeholder="Что хочешь сказать, пример из жизни, вопрос клиента">${esc(S.sSaid || '')}</textarea>`)}${TALE}${caseRow('scenario')}
   <label class="f">Формат</label>${sel([['auto', 'Подбери сам'], ...Object.entries(FORMATS).map(([k, f]) => [k, f.n])], S.sFormat || 'auto', 'sFormat')}
   <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="scenWrite">${x ? 'Другой вариант' : 'Составить сценарий'}</button><div id="aiBox"></div>
   ${x ? `${fromNote(x)}<h2>${esc(x.topic)}</h2>${x.shots.map((s, i) => `<div class="sc shot"><div class="h"><span>Кадр ${i + 1}${i ? '' : ': первая фраза'}</span></div><p><b>Снять:</b> ${esc(s.shot)}</p><p><b>Надпись:</b> ${esc(s.text)}</p>${s.say ? `<p><b>Сказать:</b> ${esc(s.say)}</p>` : ''}</div>`).join('')}
@@ -358,10 +376,10 @@ V.post = () => {
   const x = S.postX;
   app.innerHTML = `<p>Напишу пост для канала ${S.toneOn ? 'твоим языковым стилем' : 'живым языком. Чтобы он звучал как ты, настрой языковой стиль'}.</p>
   <label class="f">Тема</label>${says('in-pTopic', 'тема поста', `<input type="text" data-in="pTopic" placeholder="Например: зачем учить слова фразами" value="${esc(S.pTopic || '')}" maxlength="70" aria-label="Тема поста">`)}
-  <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}${caseRow('post')}
-  <label class="f">Угол</label>${sel([['auto', 'Подбери сам'], ...ANGLES], S.pAngle || 'auto', 'pAngle')}<p class="mut" style="margin-top:6px">С какой стороны зайти в тему. «Подбери сам» каждый раз берёт угол, которого не было в последних постах. Первые строки и обороты прошлых постов я не повторяю.</p>
-  <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>${byNote(x)}${fromNote(x)}<div id="clbox">${clBox()}</div>
-  <h2>${x ? 'Пост' : 'Свой пост'}</h2>${x?.angle && angleName(x.angle) ? `<p class="mut">Угол: ${angleName(x.angle)}.${x.past ? ` Сверил с прошлыми постами (${x.past}), чтобы не повторяться.` : ''}</p>` : ''}<p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
+  <label class="f" for="ps">Твои мысли</label>${says('in-pSaid', 'мысли для поста', `<textarea id="ps" data-in="pSaid" rows="4" placeholder="Что хочешь сказать, случай из практики, вопрос клиента">${esc(S.pSaid || '')}</textarea>`)}${TALE}${caseRow('post')}
+  <label class="f">Как подать тему</label>${sel([['auto', 'Подбери сам'], ...ANGLES], S.pAngle || 'auto', 'pAngle')}<p class="mut" style="margin-top:6px">Если выбрать «Подбери сам», я возьму подачу, которой не было в последних постах. Первые строки и любимые фразы из них тоже не повторю.</p>
+  <p class="mut" style="margin-top:6px">Тема и мысли уйдут во внешний ИИ-сервис, личных данных в них не пиши.</p><button class="btn ${x ? 'alt ' : ''}wide" data-act="postWrite">${x ? 'Написать заново' : 'Написать пост'}</button><div id="aiBox"></div>${S.postOld?.text?.trim() ? `<button class="btn alt wide" data-act="postBack" style="margin-bottom:10px">${S.postOld.newer ? 'Вернуть новый пост' : 'Вернуть прежний пост'}</button>` : ''}${byNote(x)}${fromNote(x)}<div id="clbox">${clBox()}</div>
+  <h2>${x ? 'Пост' : 'Свой пост'}</h2>${x?.angle && angleName(x.angle) ? `<p class="mut">Подача: ${angleName(x.angle)}.${x.past ? ` Сверил с прошлыми постами (${x.past}), чтобы не повторяться.` : ''}</p>` : ''}<p class="mut fmth">Так пост будет выглядеть в канале. Правь прямо здесь: выдели слова и нажми кнопку, нажмёшь ещё раз, и оформление снимется. «Плашка» и «Свёрнутая» красят строку, где стоит курсор. Свёрнутую плашку читатель видит первыми строками и разворачивает сам. «Спойлер» прячет выделенные слова, читатель откроет их нажатием.</p>
   <div class="fmtwrap"><div class="fmtbar" id="fbar">${FMT.map(([k, i, t, l]) => `<button type="button" class="btn alt" data-fmt="${k}" aria-pressed="false" aria-label="${l}" title="${l}"><span class="fi">${i}</span>${t}</button>`).join('')}</div><div id="ico" class="ico" hidden></div></div>
   <div id="lnk" class="lnk" hidden></div>
   <div class="tgview">${COVER ? `<img class="tgcover" src="${COVER}" alt="Обложка поста">` : ''}<div id="ped" class="tgmsg ped" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Текст поста" spellcheck="true" data-ph="${PH}"></div></div><p class="mut" id="plen"></p>
@@ -561,10 +579,11 @@ function go(s) {
   if (['ok', 'publish'].includes(s) && !result) s = 'edit';
   if (['style', 'tone'].includes(s) && !['style', 'tone'].includes(screen)) backTo = screen === 'ok' ? 'edit' : screen;
   if (s === 'cases' && screen !== 'cases') CS.from = screen;
+  if (s === 'who' && screen !== 'who') WH.from = screen === 'home' ? 'home' : 'ideas';
   earNo(); player?.stop(); tp?.stop(); screen = s; foot(''); V[s](); window.scrollTo(0, 0);
   const i = FLOW.indexOf(s); $('#ttl').textContent = TITLES[s]; $('#stp').textContent = S.dest === 'carousel' && ['idea', 'carousel'].includes(s) ? `Шаг ${s === 'idea' ? 1 : 2} из 2` : i >= 0 && !(result?.talk && ['ok', 'publish'].includes(s)) ? `Шаг ${i + 1} из ${FLOW.length}` : ''; $('#back').hidden = s === 'home';
 }
-$('#back').onclick = () => { if (screen === 'who') return go('ideas'); if (screen === 'cases') return CASE.csBack(); if (screen === 'spread') return go('post'); if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
+$('#back').onclick = () => { if (screen === 'who') return go(WH.from); if (screen === 'cases') return CASE.csBack(); if (screen === 'spread') return go('post'); if (screen === 'draw') return go(['media', 'post'].includes(DRW.from) ? DRW.from : 'home'); if (['style', 'tone'].includes(screen)) return go(screen === 'tone' && backTo === 'style' ? 'style' : backTo); if (['ideas', 'scenario', 'post', 'pub', 'talk'].includes(screen)) return go(screen === 'ideas' && S.topic.trim() ? 'idea' : 'home'); const i = FLOW.indexOf(screen); go(i > 0 ? FLOW[i - 1] : 'home'); };
 function count(t) { const e = $('#c' + t.dataset.cap), n = t.dataset.cap === 'tg' ? tgPlain(t.value).length : t.value.length, m = +t.dataset.max; e.textContent = n > m ? `Лишних знаков: ${n - m}` : `${n} из ${m}`; e.className = n > m ? 'bad' : ''; }
 
 // Safari и Telegram на айфоне и маке (движок WebKit) не слушают настройку сжатия: ролик 35 с в 1080×1920 весит около 67 МБ,
@@ -649,7 +668,7 @@ async function post() {
 
 // Файл уходит прямо из телефона в закрытое хранилище, сервер забирает его оттуда (через сервер Vercel пропускает только до 4,5 МБ).
 async function upTo(name, file, type, bar) {
-  const { upload } = await import('./vendor/blob-upload.js?v=2612270852');
+  const { upload } = await import('./vendor/blob-upload.js?v=2612270906');
   try { return await upload(name, file, { access: 'private', handleUploadUrl: API + '/api/mini', clientPayload: INIT(), multipart: file.size > 10 * MB, contentType: type, onUploadProgress: p => bar?.(p.percentage) }); }
   catch (e) { console.error(e); throw Object.assign(new Error('upload'), { why: /401|auth/i.test(e.message) ? 'auth' : 'upload' }); }
 }
@@ -677,7 +696,7 @@ const resoc = () => { const k = screen === 'carousel' ? 'slides' : 'video', b = 
 function socBox(kind) {
   if (soc === undefined) return '<p class="mut">Проверяю, подключены ли соцсети…</p>';
   if (noAccess) return '<p class="mut">Автопостинг откроется вместе с доступом.</p>';
-  if (!soc) return '<div class="note">Автопостинг пока не подключён. Ролик можно отправить через меню телефона, подписи готовы выше.</div>';
+  if (!soc) return `<div class="note">Автопостинг пока не подключён. ${kind === 'video' ? 'Ролик можно отправить через меню телефона, подписи готовы выше.' : 'Отправь слайды себе в чат, сохрани на телефон и выложи одним постом.'}</div>`;
   if (soc.error) return `<div class="note warn">${soc.error === 'ppkey' ? SOC_ERR.ppkey : soc.error === 'net' ? POST_ERR.net : 'Postproxy не ответил, не знаю, какие соцсети подключены.'}</div><button class="btn alt wide" data-act="chan">Проверить снова</button>`;
   const on = NETS.filter(([k]) => soc.nets?.[k]);
   if (!on.length) return '<div class="note">В Postproxy не подключено ни одной соцсети. Подключи Instagram, TikTok или Threads в своей группе Postproxy и нажми «Проверить снова».</div><button class="btn alt wide" data-act="chan">Проверить снова</button>';
@@ -816,9 +835,16 @@ async function takeScen(x) {
   S.scenes.forEach((s, i) => { const k = s.role === 'hook' ? 0 : s.role === 'body' ? i : -1; if (sh[k]) Object.assign(s, { shot: sh[k].shot, say: sh[k].say || '' }); });
   save(); V.text(); toast('Сценарий в черновике. Сними кадры по подсказкам и добавь их на шаге «Фото и видео».'); return true;
 }
-async function useIdea(x, ask = true) {
+// Идея в пост: тема и строки идут в «Твои мысли», автор дополняет и нажимает «Написать пост».
+async function ideaPost(x) {
+  const said = [x.hook, ...x.body.split('\n')].filter(Boolean).join('\n');
+  if ((S.pSaid || '').trim() && S.pSaid.trim() !== said && !(await sure('Заменить текст в «Твоих мыслях»?'))) return;
+  Object.assign(S, { pTopic: x.topic, pSaid: said, pAngle: 'auto', pCase: x.from && !x.from.theme ? { id: x.from.id, title: x.from.title } : null }); save(); go('post');
+  toast(`Идея уже в «Твоих мыслях». Добавь что-то от себя и нажми «${S.postX ? 'Написать заново' : 'Написать пост'}».`);
+}
+async function useIdea(x, ask = true, dest = '') {
   if (ask && S.body.trim() && S.body.trim() !== x.body && !(await sure('Заменить текст, который уже записан?'))) return;
-  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [], postCap: null }); save(); go('idea');
+  Object.assign(S, { topic: x.topic, format: x.format, body: x.body, cta: x.cta, ownHook: x.hook, hook: x.hook, sources: x.sources || [], check: x.check || [], postCap: null, ...(dest ? { dest } : {}) }); save(); go('idea');
   toast(x.body.includes('…') ? 'Готово. Вместо многоточий впиши своё.' : x.check?.length ? 'Готово. Под текстом список того, что надо проверить.' : 'Готово. Поменяй текст под себя.');
 }
 const AI_ERR = { caseshort: 'Мало текста. Расскажи хотя бы, с чем пришёл клиент, как шла работа и что изменилось.', casenone: 'Не вижу в этом тексте случая из практики. Расскажи, с чем пришёл клиент, как шла работа и что изменилось.', caseempty: 'Кейс пустой. Заполни хотя бы одно поле: с чем пришёл клиент, как шла работа или что изменилось.', casefull: 'Сохранено 40 кейсов, больше пока не помещается. Удали лишние.', casegone: 'Этот кейс уже удалён. Нажми «Писать без кейса» или выбери другой.', caseok: 'В этом кейсе не отмечено, что клиент разрешил рассказать его историю. Открой кейс и поставь отметку, если разрешение есть.', aislow: 'Твой Claude не успел написать текст. Попробуй ещё раз.', changed: 'ИИ начал менять слова, поэтому оформление я не применил. Нажми «Оформить с ИИ» ещё раз.', long: 'Пост слишком длинный для оформления. Сократи его до 4096 знаков.', imgsetup: 'Рисование картинок ещё настраивается.', cfkey: 'Cloudflare не принял ключ для картинок, его нужно обновить.', day: 'На сегодня картинки закончились. Завтра будут новые.', quota: 'Общий запас картинок на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать сейчас, подключи свой Cloudflare ниже.', myquota: 'Запас твоего Cloudflare на сегодня закончился, новый будет в 5:00 по времени Казахстана. Чтобы рисовать больше, включи в Cloudflare платный тариф Workers Paid.', mykey: 'Твой Cloudflare не принял ключ. Отключи свой Cloudflare ниже и подключи заново.', draw: 'Не получилось нарисовать. Попробуй ещё раз или опиши иначе.', q: 'Опиши картинку чуть подробнее.', limit: 'Сейчас слишком много запросов. Попробуй чуть позже.', setup: 'ИИ-помощник ещё настраивается. Пока возьми готовую идею.', short: 'Мало текста. Вставь 3–5 постов целиком или ответь хотя бы на 3 вопроса.' };
@@ -1019,7 +1045,7 @@ const SPREAD = {
 /* ---------- кто ты ---------- */
 // Карточка «Кто ты» вместо строки «О чём блог»: по ней ИИ предлагает темы и пишет тексты как этот специалист.
 // WH.c: сохранённая карточка (undefined, пока не загрузили), WH.draft: черновик (собранный или из СНР), WH.mode: '' карточка, 'ask' рассказ о себе, 'edit' правка.
-const WH = { c: undefined, draft: null, mode: '', no: false, retry: 'whoLoad' };
+const WH = { c: undefined, draft: null, mode: '', no: false, retry: 'whoLoad', from: 'ideas' };
 const WHO_F = [['who', 'Кто ты', 160, 2], ['clients', 'С кем работаешь и с чем к тебе приходят', 400, 3], ['methods', 'Как работаешь', 400, 3], ['skills', 'В чём разбираешься', 400, 3], ['topics', 'О чём пишешь', 400, 3]];
 const whoCard = c => `<div class="sc">${WHO_F.filter(([k]) => c[k]).map(([k, l], i) => `<label class="f"${i ? '' : ' style="margin-top:0"'}>${l}</label><p style="margin:4px 0 0">${esc(c[k])}</p>`).join('')}</div>`;
 const whoTop = () => WH.c?.ok ? `<div class="note"><b>${esc(WH.c.who || 'Твоя карточка «Кто ты»')}</b>${WH.c.topics ? `<br><span class="mut">О чём пишешь: ${esc(WH.c.topics)}</span>` : ''}</div><button class="btn alt wide" data-act="go" data-v="who">Изменить «Кто ты»</button>`
@@ -1053,10 +1079,16 @@ V.who = () => {
   <button class="btn alt wide" data-act="whoAsk" style="margin-top:10px">Рассказать о другой экспертности</button>
   <button class="btn alt wide" data-act="whoDel" style="margin-top:10px">Удалить карточку</button>`;
 };
+// На главной подсказываем начать с «Кто ты», пока карточки нет. whoIs нужен, чтобы ролики психолога были спокойными.
+function whoSeen() { S.whoOk = !!WH.c?.ok; S.whoIs = WH.c?.ok ? WH.c.who || '' : ''; save(); }
+async function whoPeek() {
+  if (whoPeek.on || WH.c !== undefined || !AI || !(INIT() || S.code)) return; whoPeek.on = true;
+  try { const r = await fetch(STYLE_URL(), { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify({ act: 'who' }) }), d = await r.json(); if (r.ok && WH.c === undefined) { const was = S.whoOk; WH.c = d.who || null; if (!WH.c && d.snr) WH.draft = { ...d.snr, src: 'snr' }; whoSeen(); if (screen === 'home' && was !== S.whoOk) V.home(); } } catch {}
+}
 const WHO = {
   async whoLoad() {
     WH.retry = 'whoLoad'; const d = await ask({ act: 'who' }, '', STYLE_URL(), screen === 'ideas' ? '#whoBox' : '#aiBox'); $('#wl')?.remove(); if (!d) return;
-    WH.c = d.who || null; if (!WH.c && d.snr) WH.draft = { ...d.snr, src: 'snr' };
+    WH.c = d.who || null; whoSeen(); if (!WH.c && d.snr) WH.draft = { ...d.snr, src: 'snr' };
     if (screen === 'who' || screen === 'ideas') restyle();
   },
   whoAsk(v) { WH.mode = 'ask'; WH.no = v === 'no'; V.who(); scrollTo(0, 0); },
@@ -1072,12 +1104,12 @@ const WHO = {
     WH.retry = 'whoSave'; const c = WH.draft || WH.c;
     if (!WHO_F.some(([k]) => (c[k] || '').trim())) return toast('Карточка пустая. Напиши хотя бы, кто ты');
     const d = await ask({ act: 'whosave', who: c }, 'Сохраняю…', STYLE_URL()); if (!d?.who) return;
-    WH.c = d.who; WH.draft = null; WH.mode = ''; WH.no = false; S.ai = []; save(); foot(''); V.who(); scrollTo(0, 0); toast('Готово. Теперь темы и тексты будут под тебя.');
+    WH.c = d.who; WH.draft = null; WH.mode = ''; WH.no = false; S.ai = []; whoSeen(); go(WH.from); toast(WH.from === 'ideas' ? 'Готово. Теперь нажми «Придумать идеи».' : 'Готово. Теперь темы и тексты будут под тебя.');
   },
   async whoDel() {
     if (!(await sure('Удалить карточку «Кто ты»? Пока снова не расскажешь о себе, я буду предлагать темы для всех, а не под тебя.'))) return;
     WH.retry = 'whoDel'; const d = await ask({ act: 'whodel' }, 'Удаляю…', STYLE_URL()); if (!d) return;
-    WH.c = null; WH.draft = null; WH.mode = ''; V.who(); toast('Карточка удалена');
+    WH.c = null; WH.draft = null; WH.mode = ''; whoSeen(); V.who(); toast('Карточка удалена');
   },
 };
 
@@ -1088,6 +1120,7 @@ const CS = { d: undefined, q: [], n: 0, ed: null, text: '', dirty: false, cut: f
 const CASES_URL = () => API + '/api/cases';
 const CASE_F = [['title', 'О чём кейс', 70, 1, 'Например: бессонница после смены работы'], ['client', 'Кто это, без имени и примет', 160, 2, 'Например: женщина за тридцать, двое детей'], ['ask', 'С чем пришёл клиент', 500, 3, ''], ['did', 'Как шла работа', 700, 4, ''], ['got', 'Что изменилось', 500, 3, ''], ['quote', 'Слова клиента', 300, 2, 'Дословно, если помнишь']];
 const FILE_ERR = { type: 'Такой файл я не читаю. Возьми Word (.docx) или текст (.txt), а из PDF скопируй текст в поле.', big: 'Файл слишком большой. Раздели его на части или скопируй текст в поле.', bad: 'Файл не открылся. Скопируй из него текст в поле.' };
+const TALE = '<p class="mut" style="margin-top:6px">Историю клиента бери только с его согласия и без примет, по которым его узнают.</p>';
 const caseRow = where => { const c = where === 'post' ? S.pCase : S.sCase; return !AI ? '' : c ? `<div class="note"><b>По кейсу «${esc(c.title)}»</b><br><span class="mut">Факты возьму из кейса. В «Твоих мыслях» можно добавить, на что обратить внимание.</span></div><button class="btn alt wide" data-act="csOff" data-v="${where}">Писать без кейса</button>` : `<button class="btn alt wide" data-act="go" data-v="cases" style="margin-top:10px">Выбрать из моих кейсов</button>`; };
 const fromNote = x => x?.from?.title ? `<div class="note">${x.byCase ? 'Написано по кейсу' : 'Пример взят из кейса'} «${esc(x.from.title)}». Проверь две вещи: клиента в тексте не узнать, и всё было именно так.</div>` : '';
 V.cases = () => {
@@ -1151,7 +1184,7 @@ const CASE = {
 };
 async function csFile(el) {
   const f = el.files[0]; el.value = ''; if (!f) return;
-  let t; try { t = await (await import('./casefile.js?v=2612270852')).readCaseFile(f); } catch (e) { return toast(FILE_ERR[e.why] || FILE_ERR.bad); }
+  let t; try { t = await (await import('./casefile.js?v=2612270906')).readCaseFile(f); } catch (e) { return toast(FILE_ERR[e.why] || FILE_ERR.bad); }
   if (screen !== 'cases' || CS.ed) return; if (t.replace(/\s/g, '').length < 40) return toast('В файле мало текста. Проверь, тот ли это файл.');
   CS.text = t.slice(0, 12000); CS.long = t.length > 12000; V.cases(); $('#cst')?.scrollIntoView({ block: 'center' }); toast('Текст из файла в поле. Убери имена и нажми «Собрать кейс».');
 }
@@ -1234,9 +1267,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden || !e
 
 const A = {
   go, play: () => player.playing ? player.stop() : player.play(),
-  async start(v) { if (['new', 'voice', 'ideas', 'carousel'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure('Начать новый ролик? Текст черновика удалится, твой стиль останется.'))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null, sources: [], check: [], postCap: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; dropAll(); S.made = false; touch(); } if (v !== 'ideas') S.dest = v === 'carousel' ? 'carousel' : 'reels'; save(); go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
+  async start(v) { if (['new', 'voice', 'ideas', 'carousel'].includes(v) && (S.scenes.length || S.topic.trim() || S.body.trim())) { if (!(await sure(`${v === 'carousel' ? 'Начать новую карусель' : 'Начать новый ролик'}? Нынешний черновик удалится вместе с текстом, фото и видео. Твой стиль останется.`))) return; Object.assign(S, { topic: '', body: '', cta: '', hook: '', ownHook: '', scenes: [], caps: null, sources: [], check: [], postCap: null }); media.forEach(m => m.url && URL.revokeObjectURL(m.url)); media = []; dropAll(); S.made = false; touch(); } if (v !== 'ideas') S.dest = v === 'carousel' ? 'carousel' : 'reels'; save(); go(v === 'ideas' ? v : 'idea'); if (v === 'voice') dict('idea'); },
   niche(v) { S.niche = v; save(); const y = scrollY; V.ideas(); scrollTo(0, y); },
-  take(v) { const [k, i] = v.split('-'); useIdea((k === 'ai' ? S.ai : IDEAS[k])[i]); },
+  take(v) { const [to, id] = v.split(','), [k, i] = id.split('-'), x = (k === 'ai' ? S.ai : IDEAS[k])[i]; to === 'post' ? ideaPost(x) : useIdea(x, true, to); },
   async invent() { if (WH.c === undefined) return toast('Секунду, загружаю карточку'); if (!WH.c?.ok) { toast('Сначала расскажи, кто ты'); return go('who'); } const r = await ask({ mode: 'ideas', niche: WH.c.who, seen: S.ai.map(x => x.topic) }, 'Придумываю идеи…'); if (r) { S.ai = r; save(); if (screen === 'ideas') V.ideas(); } },
   async write() { if (!S.topic.trim()) return toast('Сначала напиши тему'); const r = await ask({ mode: 'text', topic: S.topic, said: S.body, format: S.format, niche: S.blog }, 'Пишу текст для слайдов…'); if (r && screen === 'idea') useIdea({ ...r[0], topic: S.topic, format: S.format }); },
   code() { const c = $('#cd').value.trim(); if (!c) return; S.code = c; save(); A[screen === 'ideas' ? 'invent' : screen === 'tone' ? T.retry : screen === 'who' ? WH.retry : screen === 'cases' ? CS.retry : screen === 'post' ? 'postWrite' : screen === 'scenario' ? 'scenWrite' : screen === 'spread' ? 'spreadRun' : screen === 'draw' ? 'draw' : 'write'](); },
@@ -1250,8 +1283,8 @@ const A = {
   async scenTake() { if (S.scen && await takeScen(S.scen)) { S.postCap = null; save(); } },
   async postWrite() {
     if (!S.pTopic?.trim()) return toast('Сначала напиши тему');
-    if ((S.postText || '').trim() && S.postText !== S.postJoined && !(await sure('Заменить пост? Твои правки в нём пропадут.'))) return;
     const r = await ask({ mode: 'post', topic: S.pTopic, said: S.pSaid || '', niche: S.blog, angle: S.pAngle || 'auto', caseId: S.pCase?.id }, 'Пишу пост…'); const x = r?.[0]; if (!x?.post) return;
+    if ((S.postText || '').trim()) S.postOld = { text: S.postText, x: S.postX || null, joined: S.postJoined || '' };
     S.postX = { ...x, by: lastAI.by, fell: lastAI.fell, byCase: !!S.pCase }; S.postPrev = null; S.postText = S.postJoined = [x.hook && `**${x.hook}**`, x.post, x.cta].filter(Boolean).join('\n\n'); save(); if (screen === 'post') { V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   },
   async postCopy() { try { await navigator.clipboard.writeText(tgPlain(S.postText)); toast('Пост скопирован без оформления'); } catch { const t = $('#ped'); t.focus(); getSelection().selectAllChildren(t); toast('Пост выделен. Теперь скопируй его обычным способом.'); } },
@@ -1312,6 +1345,8 @@ const A = {
     const d = await ask({ mode: 'fmt', text: S.postText }, 'Оформляю пост…', AI, '#aiTidy'); if (!d?.text) return;
     S.postPrev = S.postText; S.postText = d.text; save(); V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast('Готово. Не понравилось? Нажми «Вернуть как было».');
   },
+  // Прежний пост и новый меняются местами, поэтому вернуться можно в обе стороны.
+  postBack() { const o = S.postOld; if (!o) return; S.postOld = { text: S.postText, x: S.postX || null, joined: S.postJoined || '', newer: !o.newer }; Object.assign(S, { postText: o.text, postX: o.x, postJoined: o.joined, postPrev: null }); save(); V.post(); $('#ped')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); toast(o.newer ? 'Вернул новый пост. Прежний тоже сохранён.' : 'Вернул прежний пост. Новый не пропал, к нему можно вернуться.'); },
   postUndo() { if (S.postPrev == null) return; S.postText = S.postPrev; S.postPrev = null; save(); V.post(); toast('Вернул как было'); },
   openurl(v) { try { TG().openLink(v); } catch { open(v, '_blank'); } },
   ...TONE,
@@ -1335,7 +1370,7 @@ const A = {
   color(v) { S.color = v; touch(); restyle(); },
   pal(v) { S.pal = v; touch(); restyle(); },
   async font(v) { S.font = v; touch(); await loadFonts(S); restyle(); },
-  async fx(v) { S.fx = v; touch(); reopt(); feed(); hear(v); }, async cut(v) { S.cut = v; touch(); reopt(); feed(); hear(v); },
+  async fx(v) { S.fx = v; S.lookMine = true; touch(); reopt(); feed(); hear(v); }, async cut(v) { S.cut = v; S.lookMine = true; touch(); reopt(); feed(); hear(v); },
   render, cancel: () => player.stop(), showfix() { $('#fix').hidden = false; $('#fix').scrollIntoView({ behavior: 'smooth' }); }, fix(v) { tab = v; go('edit'); },
   async share() { try { await navigator.share({ files: [result.file] }); } catch (e) { if (e.name !== 'AbortError') toast('Телефон не дал отправить. Нажми «Сохранить видео».'); } },
   dl: () => dl(result.blob, result.file.name),
@@ -1351,14 +1386,14 @@ const A = {
     fs.forEach((f, i) => setTimeout(() => dl(f, f.name), i * 350));
   },
 };
-for (const k of ['style', 'pos', 'music', 'trans', 'target', 'pace']) A[k] = v => { S[k] = k === 'target' ? +v : v; touch(); restyle(); };
+for (const k of ['style', 'pos', 'music', 'trans', 'target', 'pace']) A[k] = v => { S[k] = k === 'target' ? +v : v; if (k === 'pace') { S.lookMine = true; S.soft = false; $('#softn')?.remove(); } touch(); restyle(); };
 A.out = v => { S.out = v; touch(); outDraw(); restyle(); if (v === 'clean') A.tab('sound'); }; // под озвучку: сразу показываем текст, который читать
 async function hear(id) { const b = await fxBuffer(id); if (!b) return; const ac = player.audio(); ac.resume(); const s = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 0.7; s.buffer = b; s.connect(g); g.connect(ac.destination); s.start(); }
 /* ---------- рилс из видео с разговором ---------- */
 // Человек снимает себя и говорит как есть. Звук разбираем на телефоне (talk.js): где речь, где паузы и тянущиеся «э-э».
 // Куски речи уходят на расшифровку (/api/talk), редактор решает, что оставить, а приложение склеивает видео и голос
 // только по краям этих кусков, то есть в тишине. Видео никуда не уходит, только звук речи.
-const TK = () => import('./talk.js?v=2612270852'), TP = () => import('./talkplay.js?v=2612270852');
+const TK = () => import('./talk.js?v=2612270906'), TP = () => import('./talkplay.js?v=2612270906');
 const TALK_MAX = 180, TGAPS = [['0.08', 'Короче'], ['0.15', 'Обычно'], ['0.3', 'Длиннее']];
 const TSTEPS = [['voice', 'Достаю звук из видео'], ['isl', 'Ищу паузы и заминки'], ['stt', 'Расшифровываю речь'], ['edit', 'Убираю лишнее и выбираю главное']];
 const TALK_ERR = {
@@ -1494,7 +1529,7 @@ function tBrHtml() {
       <div class="brl">${B.list.map((v, k) => `<button class="brv${!B.off && !B.own && B.pick === k ? ' on' : ''}" data-act="tbpick" data-v="${i}:${k}" aria-label="Вариант ${k + 1}"><img src="${esc(v.img)}" alt="" loading="lazy">${v.kind === 'photo' ? '<i>фото</i>' : ''}</button>`).join('')}
       <label class="brv own${B.own ? ' on' : ''}">${B.own ? (B.own.kind === 'photo' ? `<img src="${B.own.url}" alt="">` : '') + '<i>своё</i>' : '<span>Своё фото или видео</span>'}<input type="file" accept="image/*,video/*" data-tbown="${i}" hidden></label></div>
       <div class="chips">${TV.bstock && B.q ? `<button class="chip" data-act="tbmore" data-v="${i}">Ещё варианты</button>` : ''}<button class="chip${B.off ? ' on' : ''}" data-act="tboff" data-v="${i}">Без перебивки</button></div>
-      ${TV.bstock ? `<div class="row brq"><input data-tbq="${i}" placeholder="${q ? `Сейчас: ${q}. Найти другое` : 'Что показать? Например: чашка кофе'}" aria-label="Найти видео своими словами"><button class="btn alt" data-act="tbfind" data-v="${i}">Найти</button></div>` : ''}
+      ${TV.bstock ? `<div class="row brq"><input type="text" data-tbq="${i}" placeholder="${q ? `Сейчас: ${q}. Найти другое` : 'Что показать? Например: чашка кофе'}" aria-label="Найти видео своими словами"><button class="btn alt" data-act="tbfind" data-v="${i}">Найти</button></div>` : ''}
       <label class="row"><input type="checkbox" data-tbmute="${i}" ${B.mute ? 'checked' : ''}><span>Приглушить цвет, если это «вредное»</span></label>
       ${cur?.by ? `<p class="mut">Автор: ${esc(cur.by)}, ${esc(cur.site || TV.bsite)}</p>` : ''}</div>`;
   };
@@ -1553,7 +1588,7 @@ V.talk = () => {
   <p class="mut" id="tst" style="text-align:center;margin-top:8px"></p>
   <h2>Титры</h2>${sel([['1', 'С титрами'], ['0', 'Без титров']], S.tsub ? '1' : '0', 'tsub')}${S.tsub ? '' : '<p class="mut" style="margin-top:8px">На видео не будет ни титров, ни заголовка: их можно добавить потом. Твой голос останется, а фразы попадут в подпись к публикации.</p>'}
   <h2>Что оставить</h2><div class="chips">${[['main', 'Главное'], ['all', 'Всё без заминок']].map(([k, n]) => `<button class="chip ${TV.mode === k ? 'on' : ''}" data-act="tmode" data-v="${k}">${n}</button>`).join('')}</div>
-  <p class="mut" style="margin-top:8px">Нажми на кружок, чтобы убрать фразу или вернуть её. ${S.tsub ? 'Текст титров можно поправить, голос от этого не меняется.' : 'Слова можно поправить, голос от этого не изменится.'}</p>
+  <p class="mut" style="margin-top:8px">Нажми на кружок, чтобы убрать фразу или вернуть её. ${S.tsub ? 'Перечитай титры перед сборкой: слово я мог не расслышать. Поправишь текст, голос останется прежним.' : 'Слова можно поправить, голос от этого не изменится.'}</p>
   <div class="tl">${rows.map(({ it, i, s }) => `<div class="tr${keep[i] ? '' : ' off'}"><button class="tk" data-act="tkeep" data-v="${i}" aria-pressed="${keep[i]}" aria-label="${keep[i] ? 'Убрать фразу' : 'Вернуть фразу'}">${keep[i] ? '✓' : ''}</button><div><span class="tt">${mmss(it.s)}${keep[i] ? '' : ` · ${esc(why(i))}`}${keep[i] && TV.bstate === 'done' && !TV.broll?.[i] ? ` <button class="tba" data-act="tbadd" data-v="${i}">+ перебивка</button>` : ''}</span>${keep[i] ? `<textarea data-tcap="${i}" rows="1" aria-label="Титры фразы">${esc(tCap(i))}</textarea>` : `<p>${esc(s.text || '(без слов)')}</p>`}</div></div>`).join('')}</div>
   <h2>Перебивки</h2><div id="tbr">${tBrHtml()}</div>
   <h2>Заголовок в начале</h2><input id="thook" value="${esc(TV.hook ?? TV.ed.hook ?? '')}" placeholder="Без заголовка" maxlength="60" aria-label="Заголовок в начале ролика">${S.tsub ? '' : '<p class="mut" style="margin-top:6px">В ролике заголовка не будет, но он попадёт в подпись к публикации.</p>'}
@@ -1613,7 +1648,8 @@ Object.assign(A, {
   trender: tRender, tcancel: () => tp?.stop(),
   tbpick(v) { const [i, k] = v.split(':').map(Number), B = TV.broll[i]; Object.assign(B, { pick: k, off: false }); if (B.own) { URL.revokeObjectURL(B.own.url); B.own = null; } tBrDraw(); tTouch(); },
   tboff(v) { const B = TV.broll[+v]; B.off = !B.off; tBrDraw(); tTouch(); },
-  stk() { STK = { q: S.topic?.trim() || '', kind: 'video', list: [], page: 1, busy: false, added: {}, load: {} }; V.media(); if (STK.q) stFind(1); else $('#stq')?.focus(); },
+  stk() { STK = { q: '', en: '', hint: '', hints: null, kind: 'video', list: [], page: 1, busy: false, added: {}, load: {} }; V.media(); stHints(); },
+  sthint(v) { const h = STK?.hints?.[+v]; if (!h || STK.busy) return; Object.assign(STK, { hint: v, q: h.ru, en: shortQ(h.q) }); stFind(1); },
   stfind() { STK.q = ($('#stq')?.value || '').trim(); if (!STK.q) return toast(TALK_ERR.q); stFind(1); },
   stmore() { stFind(STK.page + 1); },
   stkind(v) { if (STK.busy || STK.kind === v) return; STK.kind = v; STK.list = []; STK.q ? stFind(1) : stDraw(); },

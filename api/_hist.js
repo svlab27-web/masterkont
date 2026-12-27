@@ -67,6 +67,19 @@ export function postIssues(x, recent = [], own = '') {
   return out;
 }
 
+// Вид поста: сколько плашек и какой вопрос в конце. Виды идут по кругу, чтобы посты подряд не выглядели одинаково.
+// Вид задаёт только оформление и концовку, порядок мысли задаёт угол.
+export const SHAPES = {
+  one: 'Плашка в посте одна, на самом важном повороте. Остальное идёт обычными строками. В cta выбор из двух: «… или …?».',
+  turns: 'Плашек две, обе вопросы, с номерами. В cta вопрос о привычке или моменте дня читателя.',
+  list: 'Плашка одна, после неё список: 3–4 коротких строки с действиями или признаками, каждая с новой строки и своими словами. В cta попроси назвать что-то одно: слово, случай, момент.',
+  claims: 'Плашек две или три, с номерами, и это короткие утверждения, а не вопросы. В cta вопрос о мнении читателя: согласен ли он, как считает сам.',
+};
+export function pickShape(recent = []) {
+  const all = Object.keys(SHAPES), last = recent.find(r => SHAPES[r?.shape]);
+  return last ? all[(all.indexOf(last.shape) + 1) % all.length] : all[recent.length % all.length];
+}
+
 // Блок для задания ИИ: первые строки и начала прошлых постов.
 export const pastBlock = recent => recent.length ? `\n<прошлые посты>\nНовая первая строка и начало поста не повторяют эти ни словами, ни построением, ни фразой в кавычках.\nПервые строки: ${recent.map(r => `«${plain(r.hook).slice(0, 120)}»`).join('; ')}\nНачала постов: ${recent.map(r => `«${firstLines(r.text).slice(0, 160)}»`).join('; ')}\n</прошлые посты>` : '';
 
@@ -78,10 +91,11 @@ export async function loadHist(uid) {
 // Запомнить пост: {hook, post, angle}. Тот же пост второй раз (написали, потом опубликовали) заменяет прежнюю запись.
 export async function saveHist(uid, x, hist) {
   if (!uid || !x) return;
-  const e = { at: new Date().toISOString(), angle: String(x.angle || '').slice(0, 20), hook: plain(x.hook).trim().slice(0, 200), text: plain(x.post).trim().slice(0, 1500) };
+  const e = { at: new Date().toISOString(), angle: String(x.angle || '').slice(0, 20), ...(SHAPES[x.shape] ? { shape: x.shape } : {}), hook: plain(x.hook).trim().slice(0, 200), text: plain(x.post).trim().slice(0, 1500) };
   if (!e.hook && !e.text) return;
   try {
-    const old = hist || await loadHist(uid), same = r => alike(r.hook, e.hook) && firstLines(r.text) === firstLines(e.text);
+    const old = hist || await loadHist(uid), same = r => alike(r.hook, e.hook) && firstLines(r.text) === firstLines(e.text), was = old.find(same);
+    if (!e.shape && was?.shape) e.shape = was.shape; // этот же пост вышел в канал: вид помним
     await writeJSON(histPath(uid), [e, ...old.filter(r => !same(r))].slice(0, KEEP));
   } catch (err) { console.error('hist', err.name, err.message); }
 }
