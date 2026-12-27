@@ -38,6 +38,19 @@ test('один текст DeepSeek пишет по короткому задан
   await askAI({ mode: 'post', topic: 'блог', kase }); globalThis.fetch = ok;
   const seen = sent[0].messages[1].content;
   assert.ok(seen.includes('Что не сходилось: Писал каждый день') && !seen.includes('Полгода без заявок') && !seen.includes('прозрел') && !seen.includes('Что оказалось причиной'), seen);
-  sent.length = 0; await askAI({ mode: 'ideas', niche: 'блог' }).catch(() => {}); globalThis.fetch = save;
-  assert.ok(!sent[0].messages[0].content.includes('Ты пишешь за автора'));
+  sent.length = 0; await askAI({ mode: 'ideas', niche: 'блог' }).catch(() => {});
+  assert.ok(!sent[0].messages[0].content.includes('Ты пишешь за автора') && !sent[0].messages[0].content.includes('"case":0'));
+  sent.length = 0; globalThis.fetch = ok; await askAI({ mode: 'ideas', niche: 'блог', cases: [kase] }).catch(() => {}); globalThis.fetch = save;
+  assert.ok(sent[0].messages[0].content.includes('"case":0,"sources"'), 'номер случая есть в образце ответа');
+});
+
+test('придуманное о клиенте находится сверкой со случаем и убирается, плашки остаются; что осталось, идёт в «Проверь»', async () => {
+  const save = globalThis.fetch, kase = { id: 'a', ok: true, title: 'Блог', client: 'Клиент', ask: 'Полгода без заявок', did: 'Перечитали переписку', got: 'Четыре заявки', quote: '' };
+  const text = 'Полгода без единой заявки, хотя тексты выходили.\n\n> 🫨 **1. Где искали?**\n\nОн купил три курса подряд.\n\nПеречитали переписку, и пришли четыре заявки.', post = { ideas: [{ topic: 'Блог', hook: '💼 Полгода тишины', post: text, cta: 'А у вас?' }] };
+  const run = async fixed => { globalThis.fetch = async (u, o) => { const m = JSON.parse(o.body).messages, sys = m[0].content;
+    const a = sys.includes('"made"') ? { made: [{ i: m[1].content.split('\n').find(l => l.includes('три курса')).split('.')[0], what: 'курсов в случае нет' }] } : sys.startsWith('Ты строгий редактор') ? (sys.includes('курсов в случае нет') && fixed ? { hook: '💼 Полгода тишины', post: text.replace('Он купил три курса подряд.\n\n', ''), cta: 'А у вас?' } : {}) : post;
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(a) } }] })); };
+    const [x] = await askAI({ mode: 'post', kase }); globalThis.fetch = save; return x; };
+  const x = await run(true); assert.ok(!x.post.includes('курса') && x.post.includes('> 🫨 **1. Где искали?**') && !x.check, JSON.stringify(x));
+  const y = await run(false); assert.ok(y.post.includes('курса') && y.check.some(l => l.includes('три курса')));
 });
