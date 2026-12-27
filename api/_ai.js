@@ -313,9 +313,10 @@ const fail = why => Object.assign(new Error(why), { code: 'ai' });
 export const TRY = new AsyncLocalStorage();
 // sub: конкретная бесплатная модель Gemini для пробы (бесплатные бывают перегружены, тогда пробуем другую)
 export const GEMINIS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-helium', 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'];
+export const DEEPSEEKS = ['deepseek-flash', 'deepseek-v4-pro'];
 export const TEXT_MODELS = {
   claude: () => ({ key: USER_AI.getStore()?.key || process.env.ANTHROPIC_API_KEY, model: claudeModel() }),
-  deepseek: () => ({ url: process.env.AI_URL || 'https://api.deepseek.com/chat/completions', key: process.env.AI_KEY, model: process.env.AI_MODEL || 'deepseek-flash' }),
+  deepseek: () => ({ url: process.env.AI_URL || 'https://api.deepseek.com/chat/completions', key: process.env.AI_KEY, model: DEEPSEEKS.includes(TRY.getStore()?.sub) ? TRY.getStore().sub : process.env.AI_MODEL || 'deepseek-flash' }),
   gemini: () => ({ url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', key: process.env.GEMINI_KEY, model: GEMINIS.includes(TRY.getStore()?.sub) ? TRY.getStore().sub : process.env.GEMINI_TEXT_MODEL || 'gemini-3.8-flash' }),
   gpt: () => ({ url: 'https://api.openai.com/v1/chat/completions', key: process.env.OPENAI_KEY, model: process.env.OPENAI_MODEL || 'gpt-6.2-sol' }),
 };
@@ -339,7 +340,7 @@ export async function chat(messages, { json = true, max = 3000, temperature = 0.
     }
   }
   const body = { model: p.model, ...(json ? { response_format: { type: 'json_object' } } : {}), messages };
-  if (which === 'deepseek') Object.assign(body, { temperature, max_tokens: max, thinking: { type: think ? 'enabled' : 'disabled' } });
+  if (which === 'deepseek') Object.assign(body, { temperature, max_tokens: max, thinking: { type: think ? 'enabled' : 'disabled' }, ...(think === 'low' ? { reasoning_effort: 'low' } : {}) }); // low: думает коротко
   // у Gemini 3 и GPT размышление не выключается и считается в длину ответа: даём запас
   else if (which === 'gemini') Object.assign(body, { temperature, max_tokens: max + 6000, reasoning_effort: think ? 'medium' : 'low' });
   else Object.assign(body, { max_completion_tokens: max + 6000, reasoning_effort: think ? 'medium' : 'low' });

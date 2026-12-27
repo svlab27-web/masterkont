@@ -78,7 +78,7 @@ export default async function handler(req, res) {
   if (test && Array.isArray(b.given)) {
     const given = b.given.filter(m => m && ['system', 'user'].includes(m.role) && typeof m.content === 'string').slice(0, 2), t0 = Date.now();
     if (given.length !== 2) return no(400, 'given');
-    try { const mine = { key: store ? await ownKey(uid) : '' }, draft = await USER_AI.run(mine, () => TRY.run({ model: b.model, sub: b.sub }, () => chat(given, { timeout: 100000, deep: true, think: b.think === true, max: Math.min(Number(b.max) || 3000, 12000), temperature: Number.isFinite(b.temperature) ? b.temperature : 0.9 }))); return res.status(200).json({ draft, model: b.model, sub: b.sub, ms: Date.now() - t0 }); }
+    try { const mine = { key: store ? await ownKey(uid) : '' }, draft = await USER_AI.run(mine, () => TRY.run({ model: b.model, sub: b.sub }, () => chat(given, { timeout: 100000, deep: true, think: b.think === 'low' ? 'low' : b.think === true, max: Math.min(Number(b.max) || 3000, 12000), temperature: Number.isFinite(b.temperature) ? b.temperature : 0.9 }))); return res.status(200).json({ draft, model: b.model, sub: b.sub, ms: Date.now() - t0 }); }
     catch (e) { console.error('try draft', b.model, e.message); return no(502, 'ai'); }
   }
   // angle: угол поста (angles.js) или auto. Для поста берём и прошлые посты, чтобы новый их не повторял, и запоминаем новый.
