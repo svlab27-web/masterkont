@@ -73,3 +73,15 @@ test('штампы: избитые сравнения, «ко мне пришл�
   for (const l of ['Что вы ели вчера на ужин? 👇', 'Вы берёте кофе или чай, и день начинается.', 'Полный бланк анализов на столе.']) assert.equal(one(l), 0, l);
   assert.equal(staleIssues(['Ехать с пустым баком нельзя.'], 'пишу про машины: пустым баком').length, 0);
 });
+
+test('три черновика: берём выбранный, с выдуманным письмом не берём, сбой выбора и одного черновика не мешает', async () => {
+  const save = globalThis.fetch, d = (hook, first = 'Полночь, а сна нет совсем.') => ({ ideas: [{ topic: 'Сон', hook, post: `${first}\n\n> 🫨 **1. Откуда он?**\n\nУжин был слишком лёгким.`, cta: 'Что было на ужин? 👇' }] });
+  const run = async (drafts, best) => { let n = 0, seen = ''; process.env.MK_DRAFTS = '3';
+    globalThis.fetch = async (u, o) => { const m = JSON.parse(o.body).messages, sys = m[0].content; let a = {};
+      if (sys.includes('Выбери тот, который живой человек')) { seen = m[1].content; a = best; } else if (sys.startsWith('Ты пишешь за автора')) a = drafts[n++];
+      return new Response(a === null ? 'сбой' : JSON.stringify({ choices: [{ message: { content: JSON.stringify(a) } }] })); };
+    try { const [x] = await askAI({ mode: 'post', topic: 'сон' }); return { x, n, seen }; } finally { globalThis.fetch = save; process.env.MK_DRAFTS = '1'; } };
+  let r = await run([d('🌙 Первый'), d('🌙 Второй'), d('🌙 Третий')], { best: 2 }); assert.equal(r.n, 3); assert.equal(r.x.hook, '🌙 Второй');
+  r = await run([d('🌙 Первый', 'Прилетел ко мне вопрос: «Почему не сплю?»'), d('🌙 Второй'), d('🌙 Третий')], { best: 2 }); assert.equal(r.x.hook, '🌙 Третий'); assert.ok(!r.seen.includes('Первый'));
+  r = await run([null, d('🌙 Второй'), d('🌙 Третий')], null); assert.equal(r.x.hook, '🌙 Второй');
+});
