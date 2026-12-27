@@ -206,7 +206,7 @@ const TELL = `Ты пишешь за автора. Он эксперт и рас
 6. Совет прямо следует из причины, о которой текст, и привязан к моменту дня. Общие полезные советы (вода, белок, прогулка, режим) не подходят, если текст не о них.
 7. Построение «не…, а…» и «это не…, это…» не больше одного раза. Без слов «важно», «комплексный», «картина целиком», «давайте разбираться», «знакомо?», «учёные доказали». Перечитай: фразу, которую можно вставить в любой другой текст, убери.
 Факты:
-- О людях, сроках, цифрах и о том, что делали, пиши только то, что есть в материале. Подробностей о клиенте (время на часах, меню, привычки, мысли, слова) не придумывай: живость даёт порядок, ритм и точное слово. Людей, которых в материале нет, не добавляй. Слова клиента в кавычках только дословно.
+- О людях, сроках, цифрах и о том, что делали, пиши только то, что есть в материале. Подробностей о клиенте (время на часах, меню, привычки, мысли, слова) не придумывай: живость даёт порядок, ритм и точное слово. Людей, которых в материале нет, не добавляй. После первого «одна клиентка» дальше просто «она». Слова клиента в кавычках только дословно.
 - О теле, здоровье, деньгах и законах не утверждай того, в чём не уверен: «часто», «у многих», а не «всегда» и «у всех». Сроков и результатов читателю не обещай. Не пугай и не вини читателя, лекарства и назначения врача не отменяй.
 - Опыт автора («я сама так жила») только из материала.`;
 const TELL_AS = {
@@ -576,23 +576,24 @@ const sentences = t => t.split(/\n+/).flatMap(p => p.split(/(?<=[.!?…]|\){2})\
 // вопрос или случай есть в мыслях автора. Обобщённое «часто спрашивают», «мне пишут» не трогаем.
 const ASKED = /прилетел|спрашива|спросил|написал|пишут|задал|задают|директ|в личк|подписчи|клиентк|читательниц/i;
 const FAKE = /(?<![\p{L}])(?:(?:мне\s+)?прилетел[аио]?(?:\s+(?:ко|к|мне|тут|сегодня|вчера|недавно|в|директ|личку)){0,4}\s+(?:вопрос|сообщени[ея]|письмо)|мне\s+(?:тут\s+|недавно\s+|вчера\s+|сегодня\s+)?(?:написал[аи]?|задал[аи]?\s+вопрос)|(?:приходит|пришл[аи]|приш[её]л|обратил(?:ась|ся))\s+ко\s+мне\s+(?:\p{L}+\s+)?(?:женщина|мужчина|девушка|клиентка?|пациентка?|ученица|ученик|подруга)|ко\s+мне\s+(?:\p{L}+\s+)?(?:приходит|пришл[аи]|приш[её]л|обратил(?:ась|ся))\s+(?:\p{L}+\s+)?(?:женщина|мужчина|девушка|клиентка?|пациентка?|ученица|ученик|подруга)|меня\s+(?:тут\s+|недавно\s+|вчера\s+|сегодня\s+)?спросил[аи]?|(?:подписчиц[аы]|подписчик[и]?|клиентк[аи]|читательниц[аы]|читател[ьи])\s+(?:меня\s+|мне\s+)?(?:спросил[аи]?|написал[аи]?)|(?:спросил[аи]?|написал[аи]?)\s+(?:одна\s+|моя\s+)?(?:подписчиц[аы]|подписчик|клиентк[аи]|читательниц[аы]))(?![\p{L}])/iu;
-export const fakeAsks = (t, own = '') => ASKED.test(own) ? [] : sentences(bare(t)).filter(s => FAKE.test(s));
+const CAME = /ко\s+мне/i, LETTER = /вопрос|сообщени|письм|написал|спросил/i;
+export const fakeAsks = (t, own = '', tale = false) => ASKED.test(own) ? [] : sentences(bare(t)).filter(s => FAKE.test(s) && !(tale && CAME.test(s) && !LETTER.test(s)));
 // Перед двоеточием выдуманный случай меняется на «Частый вопрос:», «Часто спрашивают:» (дальше вопрос) или «Часто слышу:»;
 // без двоеточия фразу правит редактор.
-export function unFake(t, own = '') {
+export function unFake(t, own = '', tale = false) {
   if (!t || typeof t !== 'string' || ASKED.test(own)) return t;
   return t.replace(/(^|[.!?…]\s+|\n)([^.!?…\n:«»]+?):/gu, (all, pre, cl, at, str) => {
-    const m = FAKE.exec(cl); if (!m) return all;
+    const m = FAKE.exec(cl); if (!m || (tale && !/прилетел/i.test(m[0]))) return all;
     const asks = str.slice(at + all.length).split(/\n|(?<=[.!…»])\s/)[0].includes('?');
     const head = cl.slice(0, m.index), cut = cl.slice(m.index), lead = !asks ? 'часто слышу' : /вопрос/i.test(cut) ? 'частый вопрос' : 'часто спрашивают';
     const open = (head.match(/\*\*/g) || []).length % 2 ? '**' : ''; // жирный, который открылся до выдумки, закрываем
     return `${pre}${head}${/[\p{L}\d]/u.test(head.replace(/[>*]/g, '')) ? lead : lead[0].toUpperCase() + lead.slice(1)}${open}:`;
   });
 }
-const unFakeIdea = (x, own) => !x || typeof x !== 'object' ? x : {
-  ...x, ...Object.fromEntries(['hook', 'post', 'cta'].filter(k => typeof x[k] === 'string').map(k => [k, unFake(x[k], own)])),
-  ...(Array.isArray(x.lines) ? { lines: x.lines.map(l => unFake(l, own)) } : {}),
-  ...(Array.isArray(x.shots) ? { shots: x.shots.map(s => s && typeof s === 'object' ? { ...s, text: unFake(s.text, own), say: unFake(s.say, own) } : s) } : {}),
+const unFakeIdea = (x, own, tale = false) => !x || typeof x !== 'object' ? x : {
+  ...x, ...Object.fromEntries(['hook', 'post', 'cta'].filter(k => typeof x[k] === 'string').map(k => [k, unFake(x[k], own, tale)])),
+  ...(Array.isArray(x.lines) ? { lines: x.lines.map(l => unFake(l, own, tale)) } : {}),
+  ...(Array.isArray(x.shots) ? { shots: x.shots.map(s => s && typeof s === 'object' ? { ...s, text: unFake(s.text, own, tale), say: unFake(s.say, own, tale) } : s) } : {}),
 };
 const fakeIn = (x, own) => !x ? 0 : fakeAsks([x.hook, x.post, x.cta, ...arr(x.lines), ...arr(x.shots).flatMap(s => [s?.text, s?.say])].filter(s => typeof s === 'string').join('\n'), own).length;
 function postIdea(x, sources, style) {
@@ -673,17 +674,18 @@ export async function askAI({ mode, niche, topic, said, format, seen, style, ang
   if (probe) probe.draft = out;
   let raw = arr(JSON.parse(out).ideas);
   const taken = x => real || pool[Math.round(Number(x?.case)) - 1] || null, src = one ? taken(raw[0]) : null; // из какого кейса взят пример
+  const asked = real ? `${topic}\n${extra}` : own; // вопрос читателя мог быть только здесь, в случае его нет
   const known = src && !real ? `${own}\n${caseText(src)}` : own; // слова кейса, который взяли, не считаем выдумкой
   const used = cands.length ? (cands.includes(raw[0]?.angle) ? raw[0].angle : cands[0]) : angle;
   // второй проход редактора; если нашлись повторы прошлых постов, ему отдаём время и при сверке фактов (сверке тогда остаётся меньше)
-  const fakes = mode === 'post' && raw[0] ? fakeAsks(`${raw[0].hook || ''}\n${raw[0].post || ''}`, known) : [];
+  const fakes = mode === 'post' && raw[0] ? fakeAsks(`${raw[0].hook || ''}\n${raw[0].post || ''}`, asked, !!src) : [];
   const saidBy = `${known}\n${style?.words || ''}`, talk = x => sentences(bare(`${x.hook || ''}\n${x.post || ''}`));
   const issues = mode === 'post' && raw[0] ? [...postIssues(raw[0], recent, known), ...longIssue(raw[0].post), ...staleIssues(talk(raw[0]), saidBy), ...copyIssues(talk(raw[0]), src ? caseText({ ...src, quote: '' }) : ''), ...fakes.map(s => `Строка «${s.slice(0, 160)}» выдаёт человека, вопрос или письмо, которых нет в мыслях автора. Перепиши её без выдуманного человека («Частый вопрос: …», «Часто спрашивают…», «Многие замечают…»), смысл и оформление сохрани.`)] : [], rest = () => BUD - (Date.now() - t0);
   // бережные правила для поста: слова из стиля автора тоже его слова (у кого-то «на консультациях» в любимых оборотах)
   const mine = `${known}\n${style?.words || ''}\n${style?.sample || ''}`, care = mode === 'post' && raw[0] ? [...postCare(raw[0], mine), ...(src ? [...caseIssues(sentences(bare(`${raw[0].hook || ''}\n${raw[0].post || ''}`)), known), CASE_CHECK] : [])] : [];
   const edited = mode === 'post' && !!raw[0] && rest() > (style?.science ? (issues.length ? 30000 : 40000) : 15000);
   if (edited) raw = [await editPost(raw[0], known === own ? said : `${said}\n${caseText(src)}`.trim(), style, Math.min(25000 * T, rest() - (style?.science ? (issues.length ? 15000 : 30000) : 5000)), issues, care)];
-  const fake = fakeIn(raw[0], known); raw = raw.map(x => unFakeIdea(x, one ? known : taken(x)?.ok ? caseText(taken(x)) : own)); // выдуманный вопрос, который остался после редактора
+  const fake = fakeIn(raw[0], known); raw = raw.map(x => unFakeIdea(x, one ? asked : own, !!taken(x))); // выдуманный вопрос, который остался после редактора
   await look;
   const ideas = raw.map(x => { const c = one ? src : taken(x); return { ...MAKE[mode](x || {}, picked(x || {}, found, fx), style), ...(c ? { from: { id: c.id || '', title: c.title, ...(c.ok ? {} : { theme: true }) } } : {}) }; })
     .filter(x => x.topic && (x.body || x.post) && (!x.shots || x.shots.length >= 4) && ((x.from && !x.from.theme) || !['story', 'before'].includes(x.format) || x.body.split('\n').filter(l => /…|\.\.\./.test(l)).length >= 3)) // история без многоточий значит выдуманные факты
