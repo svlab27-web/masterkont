@@ -53,19 +53,19 @@ const SAID = 'накрыло в метро, думаешь что умираеш
 test('сценарий: нарушения уходят редактору, а если он не помог, код сам ставит «сначала к врачу» в надпись второго кадра', async () => {
   sent = []; answer = (b, n) => n === 1 ? SHOTS('Это тревога, а не инфаркт') : {};
   const [x] = await askAI({ mode: 'scenario', topic: 'Паническая атака в метро', said: SAID, who: PSY });
-  assert.equal(sent.length, 2); assert.ok(sys(sent[1]).startsWith('Ты редактор по безопасности'));
+  assert.equal(sent.length, 3); assert.ok(sys(sent[1]).startsWith('Ты редактор по безопасности') && sys(sent[2]).startsWith('Ты внимательный корректор'));
   const fix = sent[1].messages[1].content; assert.ok(fix.includes('заочный диагноз') && fix.includes('нет предупреждения') && fix.includes('зовёт на консультацию'));
   assert.equal(x.shots[1].text, 'Так часто проявляется тревога. Впервые? Сначала к врачу');
   assert.equal(x.body.split('\n')[0], x.shots[1].text); assert.ok(x.check.some(c => c.includes('консультацию')));
   assert.ok(sys(sent[0]).includes('Ниша автора: психология') && SCENARIO.includes('Предупреждение о здоровье') && SYSTEM.includes('Заочных диагнозов нет'));
 });
-test('сценарий: ответ редактора берётся, чистый сценарий второго запроса не тратит', async () => {
+test('сценарий: ответ редактора берётся, чистый сценарий идёт сразу на последнее чтение', async () => {
   sent = []; answer = (b, n) => n === 1 ? SHOTS('Это тревога, а не инфаркт') : { rows: SHOTS('Впервые? Сначала к врачу', 'Если впервые, сначала к врачу').ideas[0].shots.map(({ text, say }) => ({ text, say: say.replace(' Приходи на консультацию', '') })) };
   let [x] = await askAI({ mode: 'scenario', topic: 'Паническая атака в метро', said: SAID });
   assert.equal(x.shots[1].text, 'Впервые? Сначала к врачу'); assert.ok(!x.check, JSON.stringify(x.check));
   sent = []; answer = () => ({ ideas: [{ topic: 'Звонок клиенту', format: 'steps', hook: 'Страшно звонить?', shots: [1, 2, 3, 4, 5].map(i => ({ shot: 'к' + i, text: 'Строка ' + i, say: 'Слова ' + i })), cta: 'Сохрани' }] });
   [x] = await askAI({ mode: 'scenario', topic: 'Звонок клиенту', said: 'сердце колотится перед звонком' });
-  assert.equal(sent.length, 1); assert.ok(!sys(sent[0]).includes('Ниша автора: психология'));
+  assert.equal(sent.length, 2); assert.ok(sys(sent[1]).startsWith('Ты внимательный корректор') && !sys(sent[0]).includes('Ниша автора: психология'));
 });
 
 const post = (o = {}) => ({ ideas: [{ topic: 'Усталость', hook: '😩 «Устала, хочется исчезнуть»', post: 'Эта фраза звучит на сессиях всё чаще.\n\n> 🫨 **1. Почему так?**\n\nЧасто это не про смерть, а про желание тишины. Сил нет давно.\n\n🔑 Скажи об этом близкому.', cta: 'Что тебя держит на плаву в такие дни? 👇', ...o }] });

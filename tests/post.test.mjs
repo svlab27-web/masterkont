@@ -40,7 +40,7 @@ test('второй проход редактора: правка применя�
     { ideas: [{ topic: 'Сон', hook: 'Сок добавляет токсины', post: 'Строка один, длинная и живая.\nВторая строка тоже длинная.\nПроверено на себе.', cta: 'Гуляешь?' }] },
     { hook: 'Сок не чистит печень', post: 'Строка один, длинная и живая.\nВторая строка тоже длинная.', cta: 'Гуляешь?' }];
   let n = 0; globalThis.fetch = async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(replies[n++] || {}) } }] }));
-  let [x] = await askAI({ mode: 'post', topic: 'сок' }); assert.equal(x.hook, 'Сок не чистит печень'); assert.equal(x.post, 'Строка один, длинная и живая.\nВторая строка тоже длинная.'); assert.equal(n, 2);
+  let [x] = await askAI({ mode: 'post', topic: 'сок' }); assert.equal(x.hook, 'Сок не чистит печень'); assert.equal(x.post, 'Строка один, длинная и живая.\nВторая строка тоже длинная.'); assert.equal(n, 3);
   replies[1] = { hook: '', post: '' }; n = 0; [x] = await askAI({ mode: 'post', topic: 'сок' }); globalThis.fetch = save;
   assert.equal(x.hook, 'Сок добавляет токсины'); assert.ok(x.post.includes('Проверено'));
 });

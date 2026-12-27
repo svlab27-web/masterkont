@@ -55,8 +55,8 @@ test('без карточки всё как раньше: строка «О чё
 
 test('текст по теме с карточкой: пишет как специалист, карточку не пересказывает', async () => {
   answer = () => ({ ideas: [{ topic: 'Тревога', format: 'steps', hook: 'Тревога с утра?', lines: ['Строка один', 'Строка два', 'Строка три'], cta: 'Сохрани' }] });
-  await askAI({ mode: 'text', topic: 'тревога по утрам', who: { ...CARD, ok: true } });
-  const u = userText(); answer = () => IDEAS;
+  sent = []; await askAI({ mode: 'text', topic: 'тревога по утрам', who: { ...CARD, ok: true } });
+  const u = sent[0].messages.at(-1).content; answer = () => IDEAS;
   assert.ok(u.includes('<автор>') && u.includes('Карточку автора не пересказывай'));
 });
 

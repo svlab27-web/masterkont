@@ -51,7 +51,7 @@ test('пост: угол и прошлые посты в задании, пох�
   replies = [{ ideas: [draft] }, { hook: draft.hook, post: draft.post, cta: draft.cta }, { hooks: ['🌙 Прогулка перед сном работает лучше снотворных', '🌙 «Без таблетки не усну», а тело уже готово'] }, { lines: ['Зачем нам это? Совсем не нужно.'] }];
   seen = [];
   const [x] = await askAI({ mode: 'post', topic: 'сон', angle: 'myth', recent });
-  assert.equal(seen.length, 4, 'первая строка и строки с повтором переписываются отдельно');
+  assert.equal(seen.length, 5, 'первая строка и строки с повтором переписываются отдельно, потом последнее чтение');
   const user = seen[0][1].content;
   assert.ok(user.includes('Угол поста «Миф и правда»') && user.includes('<прошлые посты>') && user.includes('Полчаса прогулки перед сном'), user);
   const edit = seen[1][0].content;

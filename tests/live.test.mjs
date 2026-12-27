@@ -54,3 +54,22 @@ test('придуманное о клиенте находится сверкой
   const x = await run(true); assert.ok(!x.post.includes('курса') && x.post.includes('> 🫨 **1. Где искали?**') && !x.check, JSON.stringify(x));
   const y = await run(false); assert.ok(y.post.includes('курса') && y.check.some(l => l.includes('три курса')));
 });
+
+test('последнее чтение: ошибку языка исправляет код, сбой чтения текст не портит, защита после правки остаётся', async () => {
+  const save = globalThis.fetch, post = { ideas: [{ topic: 'Сон', hook: '🌙 Полночь, а сна нет', post: 'Организм будил ночью не страх, а голод.\n\n> 🫨 **1. Откуда он?**\n\nУжин был слишком лёгким, и до утра его не хватало.', cta: 'Что было на ужин? 👇' }] };
+  const run = async read => { globalThis.fetch = async (u, o) => { const m = JSON.parse(o.body).messages, sys = m[0].content;
+    const a = sys.startsWith('Ты внимательный корректор') ? read(m[1].content) : sys.startsWith('Ты строгий редактор') ? {} : post;
+    return new Response(typeof a === 'string' ? a : JSON.stringify({ choices: [{ message: { content: JSON.stringify(a) } }] })); };
+    const [x] = await askAI({ mode: 'post', topic: 'сон' }); globalThis.fetch = save; return x; };
+  const x = await run(u => { assert.ok(!u.includes('<случай>')); return { bad: [{ i: u.split('\n').find(l => l.includes('Организм будил')).split('.')[0], what: 'слова не согласованы', fix: 'Ночью организм будил не страхом, а голодом.' }, { i: u.split('\n').find(l => l.includes('Ужин был')).split('.')[0], what: 'повтор', fix: 'Это уже сказано выше.' }] }; });
+  assert.ok(x.post.startsWith('Ночью организм будил не страхом, а голодом.') && x.post.includes('> 🫨 **1. Откуда он?**') && x.post.includes('Ужин был слишком') && !x.check, JSON.stringify(x));
+  assert.ok((await run(() => 'сбой')).post.startsWith('Организм будил'));
+  const q = await run(u => ({ bad: [{ i: u.split('\n').find(l => l.includes('Что было')).split('.')[0], what: 'неясно', fix: 'Что у вас было на ужин?' }, { i: u.split('\n').find(l => l.includes('Полночь')).split('.')[0], what: 'неясно', fix: 'Уже полночь, а сна нет' }] }));
+  assert.equal(q.cta, 'Что у вас было на ужин? 👇'); assert.equal(q.hook, '🌙 Уже полночь, а сна нет');
+});
+test('штампы: избитые сравнения, «ко мне пришла», вопрос с двумя ответами', async () => {
+  const { staleIssues } = await import('../api/_live.js'), one = l => staleIssues([l]).length;
+  for (const l of ['Это как ехать с пустым баком.', '🌙 Ко мне пришла клиентка с усталостью.', 'Приходит ко мне женщина: анализы в норме.', 'Вы просыпаетесь от голода или от сердцебиения? 👇']) assert.equal(one(l), 1, l);
+  for (const l of ['Что вы ели вчера на ужин? 👇', 'Вы берёте кофе или чай, и день начинается.', 'Полный бланк анализов на столе.']) assert.equal(one(l), 0, l);
+  assert.equal(staleIssues(['Ехать с пустым баком нельзя.'], 'пишу про машины: пустым баком').length, 0);
+});
