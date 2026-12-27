@@ -96,7 +96,7 @@ test('выдуманный вопрос («Прилетел ко мне вопр
     { hook: 'Клонит в сон после обеда?', post: 'Мне написали: «После обеда сплю на ходу». Это частая история.\n\nМногие спрашивают, что с этим делать.\n\nКогда садишься за обед, начни с белка.', cta: 'Отправь тому, кто зевает после обеда' }];
   let n = 0; globalThis.fetch = async (u, o) => { sent.push(JSON.parse(o.body)); return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(replies[n++] || {}) } }] })); };
   const [x] = await askAI({ mode: 'post', topic: 'сонливость после обеда' });
-  assert.ok(JSON.stringify(sent[1].messages).includes('выдаёт вопрос или письмо'), 'редактор получил строку с выдуманным случаем');
+  assert.ok(JSON.stringify(sent[1].messages).includes('выдаёт человека, вопрос или письмо'), 'редактор получил строку с выдуманным случаем');
   assert.ok(x.post.startsWith('Часто слышу: «После обеда сплю на ходу».') && !/Мне написали|подписчица/.test(x.post), x.post);
   // сценарий: замена в том, что говорят вслух, и в надписи
   n = 0; replies[0] = { ideas: [{ format: 'answer', topic: 'Кофе', hook: 'Кофе натощак', cta: 'Сохрани', shots: [
@@ -111,7 +111,11 @@ test('правила ниши «здоровье и питание» тольк�
   await askAI({ mode: 'post', topic: 'клиенты', style: { tone: 'просто' } });
   const plain = sent.join('\n'); sent.length = 0;
   await askAI({ mode: 'post', topic: 'сон', style: { tone: 'просто', science: true } }).catch(() => {});
+  const post = sent.join('\n'); sent.length = 0;
+  await askAI({ mode: 'ideas', niche: 'сон', style: { tone: 'просто', science: true } }).catch(() => {});
   const health = sent.join('\n'); globalThis.fetch = save;
   assert.ok(!plain.includes('Ниша автора: здоровье и питание') && !/🥗|🍫|сыр 🧀|садишься за обед/.test(plain));
-  assert.ok(health.includes('Ниша автора: здоровье и питание') && health.includes('садишься за обед'));
+  assert.ok(health.includes('Ниша автора: здоровье и питание') && health.includes('Предмет разговора в первой фразе'));
+  // писателю поста даём справку об ошибках, но не готовые советы ниши: он вставлял их в любой текст и даже в рассказ о клиенте
+  assert.ok(post.includes('Справка о популярных ошибках') && !post.includes('Ниша автора: здоровье и питание'));
 });
